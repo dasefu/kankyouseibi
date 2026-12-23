@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>遊んで学べる環境整備</title>
+<meta name="claude:search" content="病棟を3Dで再現した環境整備・5Sの学習ゲーム。看護師キャラクターを動かして病室、廊下、処置コーナー、汚物処理室、物品庫、スタッフステーション、デイルーム、トイレを回り、点滴の準備から患者さんへ届けるまでの流れも体験し、場所別の7つの編と全体を回るフリーステージから選び、片付けや清掃が必要な場所を見つけて対応を選ぶ。オーバーテーブルを指で拭くミニゲームと、最後に場所ごとの理由を示すふりかえりレポートがある。明るい黄色の背景のドールハウス風。5Sゲーム、環境整備ゲーム。">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
+<style>
+:root{color-scheme:light;--sun:#ffc94d;--ink:#2d2140;--sub:#5d5270;--card:#fffdf8;--teal:#087f78;--coral:#d9432f;--soft:#fdeec6}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--sun);color:var(--ink);font:500 16px/1.6 "Zen Maru Gothic","Hiragino Maru Gothic ProN","Yu Gothic",sans-serif;overflow:hidden;-webkit-text-size-adjust:100%}
+h1,h2,h3,p{margin:0}h1,h2{font-weight:900;line-height:1.2}
+button{font:700 16px/1.4 "Zen Maru Gothic","Hiragino Maru Gothic ProN","Yu Gothic",sans-serif;color:inherit;border:0;border-radius:14px;min-height:46px;padding:9px 16px;background:var(--soft);cursor:pointer;touch-action:manipulation}
+button:focus-visible,a:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.go{background:var(--teal);color:#fff}
+button:disabled{opacity:.45;cursor:default}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+#stage{position:fixed;inset:0}#stage canvas{display:block;width:100%;height:100%;touch-action:none;outline-offset:-4px}
+#hud{position:fixed;top:0;left:0;right:0;padding:10px 12px;display:flex;gap:10px;align-items:flex-start;justify-content:space-between;pointer-events:none}
+#hud>*{pointer-events:auto}
+#meter{background:var(--card);border-radius:16px;padding:8px 14px;width:min(330px,62vw);box-shadow:0 3px 0 #c98f1d}
+#meter b{font-weight:900}#meter div{display:flex;justify-content:space-between;font-size:14px;gap:8px;white-space:nowrap}
+#bar{height:12px;border-radius:9px;background:#eadfc4;overflow:hidden;margin-top:3px}#bar i{display:block;height:100%;width:0;background:var(--teal);border-radius:9px;transition:width .6s}
+#tools{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}#tools button{background:var(--card);box-shadow:0 3px 0 #c98f1d;padding:9px 12px}
+#foot{position:fixed;left:0;right:0;bottom:0;padding:0 12px 12px;display:grid;gap:8px;justify-items:center;pointer-events:none}
+#foot>*{pointer-events:auto}
+#near{background:var(--coral);color:#fff;font-size:18px;padding:12px 22px;box-shadow:0 4px 0 #96291a}
+#zones{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;max-width:1120px}
+#zones button{background:var(--card);box-shadow:0 3px 0 #c98f1d;padding:6px 11px;font-size:14px;min-height:44px}
+#zones button.ok{background:var(--teal);color:#fff}
+@media(max-width:800px){#foot{padding-inline:0}#zones{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;width:100%;padding:0 12px 4px;scrollbar-width:none}#zones button{flex:none}}
+#toast{position:fixed;left:50%;top:96px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:14px;padding:8px 16px;font-size:15px;max-width:88vw;width:max-content;text-align:center;opacity:0;transition:opacity .25s;pointer-events:none}#toast.on{opacity:1}
+</style>
+<div id="stage"></div>
+<div id="hud" hidden>
+ <div id="meter"><div><b id="sgn">きれい度</b><span id="cnt"></span></div><div id="bar"><i></i></div></div>
+ <div id="tools"><button id="hint">ヒント</button><button id="turn">回す</button><button id="end">おわる</button></div>
+</div>
+<div id="foot" hidden><button id="near" hidden></button><div id="zones"></div></div>
+<div id="toast" role="status"></div>
+
+<style>
+.sheet{position:fixed;left:50%;bottom:0;transform:translateX(-50%);width:min(680px,100%);max-height:66%;overflow:auto;background:var(--card);border-radius:24px 24px 0 0;padding:18px 18px 20px;box-shadow:0 -6px 0 #c98f1d}
+.sheet h2{font-size:23px;margin-bottom:6px}.sheet p+p{margin-top:8px}
+.ops{display:grid;gap:8px;margin-top:12px}.ops button{text-align:left}
+.ops .ng{background:#fbdcd6;color:#7c1d10}
+.tag{display:inline-block;background:var(--ink);color:#fff;border-radius:9px;padding:1px 10px;font-weight:700;font-size:14px;margin-bottom:6px}
+.fb{background:#fbdcd6;color:#7c1d10;border-radius:12px;padding:9px 13px;margin-top:10px}
+.why{background:var(--soft);border-radius:14px;padding:11px 14px;margin:10px 0 12px}.why b{display:block}
+#intro{max-height:none}#intro h1{font-size:clamp(30px,7vw,42px);margin-bottom:8px}#intro ul{margin:10px 0 14px;padding-left:1.3em}#intro button{width:100%;font-size:19px;min-height:54px}
+.note{font-size:13px;color:var(--sub);margin-top:10px}
+#wipe canvas{display:block;width:100%;border-radius:16px;touch-action:none;cursor:grab;margin:8px 0}
+.row{display:flex;flex-wrap:wrap;gap:8px}.row button{flex:1 1 150px}
+#say{min-height:3.2em;font-weight:700}
+</style>
+<section id="intro" class="sheet">
+ <h1>遊んで学べる環境整備</h1>
+ <p>病棟を歩いて、5Sが必要な場所を見つけ、どんどん片付けましょう。場所ごとの編と、病棟まるごとのフリーステージがあります。</p>
+ <ul><li>床や物をタップすると、看護師がそこへ歩きます</li><li>気になる物を調べて、対応を選びます</li><li>時間制限はありません。整っている場所も混ざっています</li></ul>
+ <button class="go" id="start" disabled>病棟を準備しています…</button>
+ <p class="note">研修用のたたき台です。クリアの記録は、この端末にだけ残ります。使用する薬剤や交換基準などは、院内マニュアルに合わせて調整してください。</p>
+</section>
+<section id="card" class="sheet" hidden aria-live="polite"></section>
+<section id="wipe" class="sheet" hidden>
+ <h2>オーバーテーブルを拭こう</h2>
+ <p id="say"></p><canvas id="wc" width="900" height="420" aria-label="上から見たオーバーテーブル。指でなぞって拭きます"></canvas>
+ <div class="row"><button id="w1">物をどかす</button><button id="w2">きれいな面に替える</button><button id="w3">お手本を見る</button><button id="w4" class="go" disabled>拭きおわり</button></div>
+</section>
+
+<style>
+#rep{position:fixed;inset:0;overflow:auto;background:var(--sun);padding:26px max(16px,calc(50vw - 480px)) 50px}
+#rep h2{font-size:clamp(30px,6vw,44px)}#rep h3{font-size:22px;margin:30px 0 10px;font-weight:900}
+#nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:18px}#nums div{background:var(--ink);color:#fff;border-radius:18px;padding:12px;font-size:14px;line-height:1.35}#nums b{display:block;font-size:34px;line-height:1.1;font-weight:900}
+#s5 div{display:grid;grid-template-columns:4em 1fr 3.4em;align-items:center;gap:10px;margin:7px 0;font-weight:700}#s5 span{height:18px;background:#fff3cf;border-radius:9px;overflow:hidden}#s5 i{display:block;height:100%;background:var(--teal)}
+#list{display:grid;gap:9px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}#list article{background:var(--card);border-radius:18px;padding:13px 16px}
+#list h4{margin:3px 0;font-size:18px;line-height:1.35}#list small{font-size:14px;font-weight:700}#list .m small{color:var(--coral)}#list .o small{color:var(--teal)}#list p{font-size:15px}
+#rep a{color:var(--ink)}
+</style>
+<style>
+#sel{position:fixed;inset:0;overflow:auto;background:var(--sun);padding:24px max(16px,calc(50vw - 540px)) 40px}#sel h2{font-size:clamp(28px,6vw,42px);margin-bottom:6px}
+#cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:12px;margin-top:16px}
+#cards button{padding:0 0 12px;background:var(--card);border-radius:20px;overflow:hidden;text-align:left;box-shadow:0 4px 0 #c98f1d;display:flex;flex-direction:column}
+#cards img{display:block;width:100%;aspect-ratio:480/260;object-fit:cover}#cards b{font-size:19px;padding:10px 14px 0;font-weight:900;line-height:1.3}#cards span,#cards i{padding:0 14px;font-size:14px;font-style:normal}#cards i{color:var(--teal);font-weight:700}
+#cards .big{background:var(--ink);color:#fff}#cards .big i{color:#8fe3da}
+@media(max-width:560px){#cards{grid-template-columns:1fr 1fr;gap:10px}#cards b{font-size:16px;padding:8px 10px 0}#cards span,#cards i{font-size:13px;padding:0 10px;line-height:1.4}#cards .big{grid-column:1/-1}}
+</style>
+<section id="sel" hidden></section>
+<section id="rep" hidden></section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i);
+/* ===== 問題データ：ここを直すと内容が変わります =====
+ z:場所 s:5Sの分類 at:立つ位置 p:物の位置 see:見つけた状況 a:正解 ng:[選択肢,理由] why:なぜ do:ポイント good:整っている場所 */
+const ZN={room:'病室',wc:'トイレ',hall:'廊下',care:'処置コーナー',dirty:'汚物処理室',store:'物品庫',st:'ステーション',day:'デイルーム'};
+const ZP={room:[-4.2,-4],hall:[-4.8,.4],care:[6.2,-3.2],dirty:[24.4,4.6],store:[4,5],st:[13.2,-3],day:[15.2,3.2],wc:[-4.7,2.8]};
+const S=[
+{id:'iv',n:'点滴の準備台',z:'care',s:'清掃',p:[7,1.1,-4.9],at:[8.65,-4.6],mission:1,
+ a:'準備を始める前に台を片付けて拭き、清潔な流れのまま患者さんへ届ける',
+ why:'点滴は血管に直接入ります。台の汚れは「手 → 物品 → 点滴 → 患者さん」と運ばれ、血流感染につながります。',
+ do:'準備台は「使う前に拭く・使ったら片付ける・物を置きっぱなしにしない」。台が整っていれば、点滴は安全で楽になります。',
+ steps:[
+ {n:'これから点滴を準備します',see:'準備台には、こぼれた薬液のしみ、使った注射器、空のアンプル、袋のごみが残っています。どうしますか？',a:'準備を始めず、先に片付けて台を拭く',
+  ng:[['あいている所で、手早く準備する','','trip'],['トレイを上に置けば大丈夫','トレイの底に汚れがつき、置いた先のベッドサイドまで運ばれます。針などが残っていれば、けがの危険もあります。']],ok:'clean'},
+ {n:'台がきれいになりました',see:'台は拭いて乾きました。薬液やごみに触れた手袋は外しました。次にすることは？',a:'手指衛生をして、必要な物だけをトレイにそろえる',
+  ng:[['手袋をしていたので、そのまま物品を取る','手袋に小さな穴があったり、外すときに手が汚れたりします。外したあとは手指衛生をします。'],['足りないと困るので、多めに広げておく','物が多いと清潔な場所がなくなり、取り違えも起こりやすくなります。']]},
+ {n:'点滴バッグに針を刺します',see:'点滴バッグのゴム栓のカバーを外しました。',a:'ゴム栓をアルコール綿で拭き、乾いてから刺す',
+  ng:[['カバーを外したばかりなので、拭かずに刺す','カバーの下が無菌とは限りません。刺す前に消毒します。'],['拭いて、ぬれたまますぐ刺す','消毒の効果が出る前に刺すことになります。乾くまで待ちましょう。']],ok:'carry'},
+ {n:'患者さんのところに着きました',see:'床頭台には、コップや時計があります。点滴のトレイをどこに置きますか？',a:'拭いてある清潔な台に置き、手指衛生をする',
+  ng:[['ベッドの上に置く','寝具には菌がついています。倒れて落ちる心配もあります。'],['床頭台の物を寄せて、すき間に置く','拭いていない面に置くと、せっかくの清潔な準備がむだになります。']]},
+ {n:'点滴をつなぎます',see:'手指衛生をして、手袋をつけました。最後に気をつけることは？',a:'接続部をアルコール綿でしっかり拭いてから、つなぐ',
+  ng:[['急いでいるので、そのままつなぐ','接続部についた菌が、血管の中へ入るおそれがあります。'],['手袋をつけたので、接続部は拭かなくてよい','手袋は接続部をきれいにしてくれません。つなぐ前に毎回消毒します。']]}]},
+{id:'table',n:'オーバーテーブル',z:'room',s:'清掃',p:[-10,1.2,-6.7],at:[-8.7,-6.2],
+ see:'お茶の輪じみと食べこぼしがあり、コップやティッシュが置かれたままです。もうすぐ昼食です。',
+ a:'声をかけて物をどかし、手袋をつけて全体を拭く',
+ ng:[['物のすき間だけ、さっと拭く','物の下に汚れが残ります。回数を増やしても、拭けていない場所は汚れたままです。'],['汚れが目立つので、配膳のあとで拭く','食事の前にきれいにしておきたい場所です。手が触れたあと、そのまま口に運ばれます。']],
+ why:'患者さんも職員もよく触れ、食事もする場所です。手を介して汚れや菌が広がります。',
+ do:'物をどかす → 一方向に拭く → 汚れたら面を替える。回数と一緒に「拭き方の質」をそろえましょう。'},
+{id:'rail',n:'ベッド柵',z:'room',s:'清掃',p:[-5.4,1,-6.9],at:[-4.6,-6.8],
+ see:'床やシーツはきれいですが、ベッド柵の握る部分に手あかがついています。',
+ a:'高頻度接触面として、握る部分を中心に毎日拭く',
+ ng:[['床をていねいに消毒する','床に手が触れることは多くありません。ふだんの消毒は、よく触れる場所を優先します。'],['退院のときにまとめて拭く','毎日何度も触れる場所です。退院まで待つと、その間ずっと手に菌がつきます。']],
+ why:'ベッド柵は、患者さんと職員の手が何度も触れる「高頻度接触面」です。',
+ do:'柵、ナースコール、リモコン、ドアノブなど「手が触れる順」に思い出すと、拭き残しが減ります。'},
+{id:'call',n:'床に落ちたナースコール',z:'room',s:'整頓',p:[-7.4,.3,-6.2],at:[-7.6,-5.3],
+ see:'ナースコールが床に落ちて、患者さんの手が届きません。',
+ a:'拭いてから、手の届く位置に固定する',
+ ng:[['拾って、そのまま枕元に置く','床についた面を患者さんが握ることになります。戻す前に拭きましょう。'],['見回りが多いので、そのままにする','呼べない状態は、転倒や急変の発見の遅れにつながります。']],
+ why:'床に落ちた物は汚れています。さらに、手が届かないと患者さんの安全も守れません。',
+ do:'クリップなどで定位置を決めます。退室前に「届きますか」と確認しましょう。'},
+{id:'cord',n:'輸液ポンプの電源コード',z:'room',s:'整頓',p:[-1.1,.6,-5],at:[-1.9,-4.4],
+ see:'電源コードが、患者さんの歩く場所を横切っています。',
+ a:'歩く場所を避けて、ベッドの頭側のコンセントにまとめる',
+ ng:[['床にテープで貼りつける','つまずきは減りますが、テープのまわりに汚れがたまり、掃除もしにくくなります。'],['「コードに注意」と声をかける','声かけだけでは防げません。危ない状態そのものをなくしましょう。']],
+ why:'転倒や、点滴が引っぱられる事故につながります。床のコードにはほこりもたまります。',
+ do:'床に物がなければ、安全に歩けて掃除もしやすくなります。'},
+{id:'bag',n:'床に置かれた荷物',z:'room',s:'整頓',p:[-11.35,.4,-5.7],at:[-11.2,-4.6],
+ see:'着替えの袋とタオルが、床にじか置きされています。',
+ a:'患者さんに確認して、棚やロッカーにしまう',
+ ng:[['ベッドの上に移す','床についた袋で寝具が汚れます。置き場所は棚やロッカーにします。'],['不要そうなので捨てる','患者さんの持ち物です。整理するときも、必ず本人や家族に確認します。']],
+ why:'床は汚れやすい場所です。床に置いた物は汚れ、掃除のじゃまにもなります。',
+ do:'物が多いときは、入院中に使う物と持ち帰る物を患者さんと一緒に分けます。'},
+{id:'cab',n:'床頭台',z:'room',good:1,p:[-3.75,.8,-8.3],at:[-3.9,-7.2],
+ see:'上にはコップと時計だけ。物が少なく、拭いたあとのようです。',
+ a:'このままでよい',
+ ng:[['念のため、物を全部片付ける','患者さんが使う物まで手の届かない所に移すと、不便で危険です。'],['1時間ごとに消毒する','ふだんは1日1回以上と、汚れたときが目安です。ほかの場所にも手を回しましょう。']],
+ why:'必要な物だけが定位置にあり、すぐ拭ける状態です。',do:'「拭きやすい」状態を保つことが、毎日の清掃を楽にします。'},
+{id:'chair',n:'手すりの前の車いすとワゴン',z:'hall',s:'整頓',p:[-7.6,.7,-.95],at:[-7.4,.5],
+ see:'手すりの前に、車いすとワゴンが置いてあります。',
+ a:'触れた所を拭いて、物品庫の置き場所に戻す',
+ ng:[['廊下の反対側に寄せる','場所が変わっただけです。反対側の手すりも使えなくなります。'],['すぐ使うかもしれないので置いておく','「少しだけ」が重なると、通路がふさがります。使い終わったら戻しましょう。']],
+ why:'手すりを使って歩く人が転びやすくなり、避難のときも通路をふさぎます。',
+ do:'床にテープで置き場所を示すと、だれでも同じ場所に戻せます。'},
+{id:'gel',n:'病室前の手指消毒剤',z:'hall',s:'清潔',p:[-3.2,.9,-1.2],at:[-3.2,-.3],
+ see:'ポンプを押しても出ません。容器が空です。',
+ a:'新しい製品に交換し、開封日を書く',
+ ng:[['空の容器に、残っていた薬液をつぎ足す','つぎ足すと、容器の中で汚染が続くおそれがあります。容器ごと交換します。'],['ほかの部屋の前にもあるので後にする','必要な瞬間に手元にないと、手指衛生の機会を逃します。']],
+ why:'環境整備と手指衛生はセットです。使える状態でそこにあることが、実施につながります。',
+ do:'残量を確認する担当と時間を決めておくと、空の期間を減らせます。'},
+{id:'park',n:'車いす置き場',z:'store',good:1,p:[5.7,.6,6.95],at:[5.7,5.7],
+ see:'物品庫の床の枠の中に、車いすが向きをそろえて並んでいます。',
+ a:'このままでよい',
+ ng:[['すぐ使えるように、廊下へ出しておく','廊下に置くと、手すりや通路をふさぎます。使うときに取りに来ます。'],['あいた枠に段ボールを置く','車いすを戻す場所がなくなり、また廊下に置かれてしまいます。']],
+ why:'置き場所が見てわかり、だれでも元に戻せます。これが整頓です。',do:'良い例は、写真に撮って共有すると広がります。'},
+{id:'cart',n:'処置カート',z:'care',s:'整理',p:[4,1,-4.8],at:[5.4,-4.2],
+ see:'物品が山積みです。半年使っていない物も入っています。',
+ a:'使用実績をもとに定数を見直し、試しながら減らす',
+ ng:[['入りきるように、きれいに並べ直す','並べ直しても量は同じです。まず「要る・要らない」を分けます。'],['不足が心配なので、もっと足す','多すぎると探しにくく、期限切れも増えます。拭き掃除もできません。']],
+ why:'物が多いほど、探す時間、期限切れ、拭けない場所が増えます。5Sは「整理」から始めます。',
+ do:'使う頻度の低い物を定数から外して試し、不具合がないか確かめながら決めましょう。'},
+{id:'pc',n:'ノートパソコンの台',z:'st',s:'清掃',p:[18,1.3,-7.9],at:[18,-6.8],ox:11,
+ see:'キーボードにほこりがあり、横に飲みかけのコーヒーがあります。',
+ a:'飲み物は休憩室へ。キーボードとマウスを拭く',
+ ng:[['手袋をつけたまま使えば安全','手袋の汚れがキーボードに移ります。手袋を外し、手指衛生をしてから触れます。'],['画面だけ拭く','いちばん手が触れるのは、キーボードとマウスです。']],
+ why:'多くの職員が共有する高頻度接触面です。患者さんに触れた手の汚れが集まります。',
+ do:'機器に使えるクロスで拭きます。業務する場所には飲食物を置きません。'},
+{id:'sharp',n:'針捨て容器',z:'care',s:'清潔',p:[9.7,1.2,-3.8],at:[8.4,-3.3],
+ see:'針捨て容器がいっぱいで、口から注射針が見えています。',
+ a:'ふたを閉めて、新しい容器に交換する',
+ ng:[['上から押し込んで、もう少し使う','針刺しの危険があります。絶対に押し込みません。'],['中身を大きい容器に移す','移し替えも針刺しの原因です。容器ごと廃棄します。']],
+ why:'入れすぎた容器は、針刺し事故の原因になります。',
+ do:'一般に8割ほどが交換の目安です。容器に線を引くと、だれでも同じ判断ができます。'},
+{id:'sink',n:'シンクのまわり',z:'care',s:'整頓',p:[11.2,1.2,-6.6],at:[10,-6.6],
+ see:'水がはねるシンクのすぐ横に、ガーゼや注射器の袋が置いてあります。',
+ a:'物品を水のかからない場所へ移し、水滴を拭き取る',
+ ng:[['物品の上にタオルをかける','タオルが湿ると、かえって菌が増えやすくなります。'],['ぬれた物だけ捨てる','置き場所を変えないと、また同じことが起こります。']],
+ why:'水まわりには湿った所を好む菌がいます。水はねで、清潔な物品が汚染されます。',
+ do:'シンクのまわりは「物を置かない・乾かす」が基本です。'},
+{id:'linen',n:'清潔なリネン',z:'dirty',s:'整頓',p:[20.3,1.2,2.6],at:[21.8,3.7],ox:31,
+ see:'洗濯ずみのシーツが、汚物処理室の棚に置いてあります。',
+ a:'清潔な物の保管場所へ移し、ここには置かない',
+ ng:[['棚のいちばん上に置けば大丈夫','同じ部屋にあるかぎり、しぶきや汚れた手で汚染されるおそれがあります。'],['ビニールをかけて置いておく','取り出すときに汚れた手で触れます。部屋を分けるのが確実です。']],
+ why:'清潔な物と不潔な物が混ざると、きれいなはずの物が感染を広げます。',
+ do:'「清潔」と「不潔」は場所で分けます。ここにあったシーツは、使わずに洗濯へ回しましょう。'},
+{id:'basin',n:'洗ったあとの洗面器',z:'dirty',s:'清潔',p:[24.4,1.1,2.5],at:[26,3.4],ox:31,
+ see:'洗浄した洗面器が、ぬれたまま重ねてあります。',
+ a:'重ねずに立てて、しっかり乾かしてから収納する',
+ ng:[['ぬれたまま棚にしまう','湿気がこもって菌が増えます。乾燥までが洗浄の工程です。'],['使う直前にもう一度洗う','手間が増え、忘れることもあります。乾かしてからしまいましょう。']],
+ why:'水分が残ると菌が増えます。洗っても、乾いていなければ清潔とはいえません。',
+ do:'洗う・消毒する・乾かす・しまう。乾燥用の場所を決めておきましょう。'},
+{id:'box',n:'床の段ボール箱',z:'store',s:'整理',p:[8.3,.6,4.6],at:[7,5.4],
+ see:'届いた物品が、段ボールのまま床に積んであります。',
+ a:'中身を出して棚へ。段ボールは早めに処分する',
+ ng:[['壁ぎわに寄せて積み直す','床に置いたままです。湿気や虫、ほこりの問題が残ります。'],['段ボールを棚の代わりに使う','段ボールは拭けず、湿気も吸います。保管棚には向きません。']],
+ why:'段ボールは湿気や虫、ほこりを持ち込みやすく、床に置くと掃除もできません。',
+ do:'物品は床から離して保管します。拭ける素材の容器に移しましょう。'},
+{id:'stock',n:'物品棚',z:'store',s:'整理',p:[4,1.2,2.5],at:[2.1,3.5],
+ see:'手前に新しい物、奥に期限の近い物があります。期限切れも見つかりました。',
+ a:'期限切れを除き、期限の近い物を手前に並べる',
+ ng:[['期限切れも予備としてとっておく','まちがって使う危険があります。すぐに棚から外しましょう。'],['新しい物をさらに手前に足す','奥の古い物が残り続けます。期限の近い物から使える並べ方にします。']],
+ why:'期限切れの物品を使う危険があり、むだな在庫にもなります。',
+ do:'先に入れた物を先に出せる並べ方にします。確認日を決めると続きます。'},
+{id:'shelf',n:'ラベルのついた棚',z:'store',good:1,p:[10.6,1.2,2.5],at:[9.1,3.5],
+ see:'容器ごとに品名と定数のラベルがあり、数もそろっています。',
+ a:'このままでよい',
+ ng:[['空きがもったいないので物を足す','余白があるから見やすく、拭きやすいのです。定数を守りましょう。'],['ラベルは古く見えるのではがす','ラベルがあるから、だれでも同じ場所に戻せます。']],
+ why:'何が・どこに・いくつあるか、だれが見てもわかります。',do:'定数を超えた物は、ラベルを見ればすぐ気づけます。'},
+{id:'desk',n:'共有の作業テーブル',z:'st',s:'整理',p:[16.3,.95,-4.6],at:[15.1,-4.6],
+ see:'テーブルのはしに、古い書類、私物のかばん、お菓子が積まれています。拭こうにも拭けません。',
+ a:'不要な書類と私物を片付け、今使う物だけにして拭く',
+ ng:[['書類をきれいに積み直す','見た目は整いますが、物の量は同じです。下の面は拭けないままです。'],['物をよけながら、見えている所だけ拭く','よけた物の下に汚れが残ります。先に物を減らしましょう。']],
+ why:'物があると拭けません。みんなの手が集まる共有の机ほど、物を減らすことが清掃の第一歩です。',
+ do:'私物は休憩室やロッカーへ。勤務の終わりに「机の上をゼロに戻す」と決めると続きます。個人情報の書類は、決められた方法で処分します。'},
+{id:'hrail',n:'廊下の手すり',z:'hall',s:'清掃',p:[6,.85,-1.5],at:[6,-.6],
+ see:'リハビリで多くの患者さんが握る手すりです。よく見ると、手あかでくすんでいます。',
+ a:'毎日、はしからはしまで一方向に拭く',
+ ng:[['床だけ、毎日ていねいに掃除する','手がよく触れるのは手すりです。床より優先して拭きましょう。'],['汚れが見えたときだけ拭く','目に見える前から菌はついています。日課にすると忘れません。']],
+ why:'手すりは、歩く練習をする患者さんが次々に握る高頻度接触面です。',
+ do:'上の面だけでなく、指がかかる裏側も拭きます。はしから進むと拭き残しが減ります。'},
+{id:'mop',n:'ぬれたモップ',z:'dirty',s:'清潔',p:[27.3,.6,5],at:[26.1,5],
+ see:'使い終わったモップが、水の入ったバケツにつけたままになっています。',
+ a:'洗って水気を切り、かけて乾かす',
+ ng:[['次も使うので、バケツにつけておく','たまった水の中で菌が増え、次の掃除で床に塗り広げてしまいます。'],['バケツに消毒薬を足して、つけておく','薬の効果は時間や汚れで落ちます。つけ置きのままにせず、洗って乾かします。']],
+ why:'ぬれたままの清掃用具は、菌が増える場所になります。',
+ do:'バケツの水は捨てて、バケツも乾かします。用具は場所ごとに色分けし、床に置かずにかけます。'},
+{id:'mwc',n:'多目的トイレ',z:'wc',good:1,p:[-11.1,.7,5.2],at:[-9.7,5.2],
+ see:'手すりも便座もきれいで、床は乾いています。呼び出しボタンにも手が届きます。',
+ a:'このままでよい',
+ ng:[['手すりにタオルをかけておく','みんなで使うタオルは菌を広げます。握るときのじゃまにもなります。'],['掃除道具を中に置いておく','車いすが回る場所がせまくなります。道具は決めた場所へ戻します。']],
+ why:'手が触れる所がきれいで、床に水も物もありません。転倒も防げます。',do:'「床が乾いているか」も、毎回の確認に入れましょう。'},
+{id:'vital',n:'血圧計と体温計',z:'st',s:'清掃',p:[22.7,1.1,-5],at:[21.6,-4.4],
+ see:'検温から戻った血圧計と体温計が、拭かれないまま置いてあります。次の人がこのまま使いそうです。',
+ a:'患者さんごとに、使ったあと拭いてから戻す',
+ ng:[['一日の終わりにまとめて拭く','その間に使った患者さん全員へ、汚れを運んでしまいます。'],['見た目がきれいなら、そのまま使う','目に見えなくても、触れた手や肌から菌がついています。']],
+ why:'何人もの患者さんに使う物は、菌を運ぶ「乗り物」になります。',
+ do:'使う場所にクロスを一緒に置くと、その場で拭けます。拭き方は機器の説明書に合わせましょう。'},
+{id:'dine',n:'デイルームのテーブル',z:'day',s:'清掃',p:[14.4,.85,5.6],at:[15.75,5.6],
+ see:'朝食のあとの食べこぼしが残っています。まもなく次の患者さんが座ります。',
+ a:'テーブルごとにきれいな面で、全体と椅子の触れる所を拭く',
+ ng:[['1枚のクロスの同じ面で、全部のテーブルを拭く','1台目の汚れを、次のテーブルへ塗り広げてしまいます。'],['汚れている所だけを拭く','見えない汚れが残ります。ふちや椅子の背も、よく手が触れる場所です。']],
+ why:'多くの患者さんが入れかわり使い、食事もする共有の場所です。',
+ do:'食事の前後に拭きます。テーブルの回り方を決めておくと、動きのむだと拭き残しが減ります。'},
+{id:'wc',n:'トイレの手すりと便座',z:'wc',s:'清掃',p:[-6,.7,4.4],at:[-4.7,4.4],ox:-26,
+ see:'便座と手すりに汚れがあり、紙も床に落ちています。どの順番で拭きますか？',
+ a:'手すりなどきれいな所から始め、便器は最後に拭く',
+ ng:[['便器を拭いたクロスで、続けて手すりを拭く','いちばん汚れた所の菌を、みんなが握る手すりにつけてしまいます。'],['床から始めて、上へ進む','上を拭いたときに落ちた汚れで、床がまた汚れます。']],
+ why:'トイレは多くの人が使います。汚れた所から始めると、菌を広げてしまいます。',
+ do:'「きれいな所から汚れた所へ」「上から下へ」が基本です。クロスはトイレ専用にします。'}
+];
+const HAB={n:'きれいな病棟を続けるには？',s:'しつけ',see:'ここまで片付けました。でも、1週間後に元に戻っていたら困ります。どうしますか？',
+ a:'毎日の業務に時間と担当を組み込み、場所のチェックを続ける',
+ ng:[['気づいた人が、時間のあるときにやる','忙しい日ほど後回しになります。人の気づきだけに頼らないしくみが必要です。'],['月に1回、全員で大掃除をする','手がよく触れる場所は毎日汚れます。日々の短い清掃が基本です。']],
+ why:'「しつけ」は叱ることではなく、決めたことを続けられるしくみを作ることです。',do:'いつ・だれが・どこを・どう拭くかを決めて、できているかを定期的に見直しましょう。'};
+/* ステージ：z に入れた部屋だけが対象になります */
+const STG=[{k:'st',n:'スタッフステーション編',z:['st']},{k:'care',n:'処置コーナー編',z:['care']},{k:'store',n:'物品庫編',z:['store']},{k:'dirty',n:'汚物処理室編',z:['dirty']},{k:'room',n:'病室編',z:['room']},{k:'hall',n:'病棟廊下編',z:['hall']},{k:'day',n:'デイルーム・トイレ編',z:['day','wc']},{k:'free',n:'フリーステージ',z:Object.keys(ZN)}];
+let BAD=[],SG=STG[7];const ALL=S.filter(s=>!s.good),inS=s=>SG.z.includes(s.z),setS=k=>{SG=STG.find(g=>g.k===k)||STG[7];BAD=ALL.filter(inS)};
+const by=id=>S.find(s=>s.id===id);
+setS('free');
+let st={on:0,r:{},hab:null,fin:0,k:'free',cl:{}};try{st.cl=JSON.parse(localStorage.getItem('kankyo5s')||'{}')||{}}catch(e){}
+const save=()=>window.claude?.hot?.snapshot?.(()=>st);
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let tt;const toast=m=>{$('toast').textContent=m;$('toast').classList.add('on');clearTimeout(tt);tt=setTimeout(()=>$('toast').classList.remove('on'),2600)};
+
+if(!window.THREE||!(()=>{try{return document.createElement('canvas').getContext('webgl')}catch(e){}})()){$('start').textContent='3D表示を読み込めませんでした。通信環境を確認して開き直してください'}
+else{
+/* ===== 3D ===== */
+const T=THREE,scene=new T.Scene();scene.background=new T.Color('#ffc94d');
+const cam=new T.PerspectiveCamera(38,1,.1,120),ren=new T.WebGLRenderer({antialias:true});
+ren.outputEncoding=T.sRGBEncoding;ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;ren.setPixelRatio(Math.min(devicePixelRatio||1,1.75));
+$('stage').append(ren.domElement);const cv=ren.domElement;cv.tabIndex=0;cv.setAttribute('aria-label','3Dの病棟。矢印キーで移動、エンターキーで調べる');
+scene.add(new T.HemisphereLight('#fff6e4','#c9a47c',.62));
+const sun=new T.DirectionalLight('#fff1d6',.68);sun.position.set(-.5,20,11.5);sun.target.position.set(8.5,0,-.5);scene.add(sun.target);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0006;sun.shadow.normalBias=.03;
+Object.assign(sun.shadow.camera,{left:-24,right:24,top:18,bottom:-18,near:1,far:50});scene.add(sun);
+const mats={},M=c=>mats[c]||(mats[c]=new T.MeshLambertMaterial({color:new T.Color(c).convertSRGBToLinear()}));
+const UB=new T.BoxGeometry(1,1,1),UC=new T.CylinderGeometry(.5,.5,1,20),US=new T.SphereGeometry(.5,20,14);
+let OX=0;/* 部屋ごと横にずらす量 */
+const put=(g,c,w,h,d,x,y,z,p)=>{const m=new T.Mesh(g,M(c));m.scale.set(w,h,d);m.position.set(x+(p?0:OX),y+h/2,z);m.castShadow=m.receiveShadow=true;(p||scene).add(m);return m};
+const B=(...a)=>put(UB,...a),C=(...a)=>put(UC,...a),O=(...a)=>put(US,...a);
+const G=(x,z,p)=>{const g=new T.Group();g.position.set(x+(p?0:OX),0,z);(p||scene).add(g);return g};
+const tube=(pts,r,c,p)=>{const m=new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts.map(a=>new T.Vector3(...a))),40,r,7),M(c));m.castShadow=true;if(!p)m.position.x=OX;(p||scene).add(m);return m};
+/* 通れる場所の格子 */
+const X0=-12,Z0=-9,Q=.25,W=164,H=68,blk=new Uint8Array(W*H);
+const block=(x,z,w,d,r=.27)=>{x+=OX;for(let j=0;j<H;j++)for(let i=0;i<W;i++){const a=X0+(i+.5)*Q,b=Z0+(j+.5)*Q;if(Math.abs(a-x)<w/2+r&&Math.abs(b-z)<d/2+r)blk[j*W+i]=1}};
+const cell=(x,z)=>{const i=Math.floor((x-X0)/Q),j=Math.floor((z-Z0)/Q);return i<0||j<0||i>=W||j>=H?-1:j*W+i},cx=k=>X0+(k%W+.5)*Q,cz=k=>Z0+((k/W|0)+.5)*Q;
+const free=(x,z)=>{let b=-1,q=1e9;for(let k=0;k<W*H;k++)if(!blk[k]){const d=(cx(k)-x)**2+(cz(k)-z)**2;if(d<q){q=d;b=k}}return b};
+function route(x,z,tx,tz){const s=free(x,z),e=free(tx,tz),g=new Float32Array(W*H).fill(1e9),f=new Int32Array(W*H).fill(-1),shut=new Uint8Array(W*H),q=[],ei=e%W,ej=e/W|0;g[s]=0;
+ const up=(c,n)=>{let i=q.push([c,n])-1;while(i){const p=(i-1)>>1;if(q[p][0]<=q[i][0])break;[q[p],q[i]]=[q[i],q[p]];i=p}},pop=()=>{const r=q[0],l=q.pop();if(q.length){q[0]=l;let i=0;for(;;){let m=i*2+1;if(m>=q.length)break;if(m+1<q.length&&q[m+1][0]<q[m][0])m++;if(q[i][0]<=q[m][0])break;[q[i],q[m]]=[q[m],q[i]];i=m}}return r[1]};
+ up(0,s);while(q.length){const k=pop();if(k===e)break;if(shut[k])continue;shut[k]=1;const i=k%W,j=k/W|0;
+  for(let a=-1;a<2;a++)for(let b=-1;b<2;b++){if(!a&&!b)continue;const u=i+a,v=j+b,n=v*W+u;if(u<0||v<0||u>=W||v>=H||blk[n]||shut[n]||(a&&b&&(blk[j*W+u]||blk[v*W+i])))continue;const c=g[k]+(a&&b?1.414:1);if(c<g[n]){g[n]=c;f[n]=k;up(c+Math.hypot(u-ei,v-ej),n)}}}
+ const o=[];for(let k=e;k>=0;k=f[k]){o.unshift([cx(k),cz(k)]);if(k===s)break}
+ const line=(p,q)=>{const n=Math.ceil(Math.hypot(q[0]-p[0],q[1]-p[1])/.1);for(let i=1;i<n;i++)if(blk[cell(p[0]+(q[0]-p[0])*i/n,p[1]+(q[1]-p[1])*i/n)])return 0;return 1};
+ const r=[];let i=0;while(i<o.length-1){let j=o.length-1;while(j>i+1&&!line(o[i],o[j]))j--;r.push(o[j]);i=j}return r}
+/* 建物 */
+B('#b9772e',42.4,.5,18.4,8.5,-.62,-.5);B('#8fbf5a',46,.3,22.5,8.5,-.72,-1);
+const floor=[];const sign=(t,x,y,z,w,h,bg,fg)=>{const k=document.createElement('canvas');k.height=128;k.width=Math.round(128*w/h);const g=k.getContext('2d');g.fillStyle=bg;g.fillRect(0,0,k.width,128);g.fillStyle=fg;g.textAlign='center';g.textBaseline='middle';let s=84;do g.font=`900 ${s}px "Zen Maru Gothic","Hiragino Maru Gothic ProN",sans-serif`;while(g.measureText(t).width>k.width-20&&(s-=4)>20);g.fillText(t,k.width/2,68);const q=new T.CanvasTexture(k);q.encoding=T.sRGBEncoding;const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:q}));m.position.set(x,y,z);scene.add(m);return m};
+const fl=(c,x1,z1,x2,z2,t,tx,tz,wood)=>{{const k=document.createElement('canvas');k.width=k.height=128;const g=k.getContext('2d');g.fillStyle=c;g.fillRect(0,0,128,128);g.strokeStyle=wood?'rgba(120,60,20,.22)':'rgba(90,60,60,.13)';g.lineWidth=2;if(wood){for(let i=0;i<4;i++){g.fillStyle=`rgba(150,80,30,${[0,.07,.03,.1][i]})`;g.fillRect(0,i*32,128,32);g.beginPath();g.moveTo(0,i*32+1);g.lineTo(128,i*32+1);g.moveTo(i*37%128+8,i*32);g.lineTo(i*37%128+8,i*32+32);g.stroke()}}else g.strokeRect(0,0,128,128);
+ const q=new T.CanvasTexture(k);q.encoding=T.sRGBEncoding;q.wrapS=q.wrapT=T.RepeatWrapping;q.repeat.set((x2-x1)/(wood?1.8:1),(z2-z1)/(wood?1.2:1));q.anisotropy=4;const m=B(c,x2-x1,.12,z2-z1,(x1+x2)/2,-.12,(z1+z2)/2);m.material=new T.MeshLambertMaterial({map:q});m.castShadow=false;floor.push(m)}
+ const k=document.createElement('canvas');k.width=512;k.height=96;const g=k.getContext('2d');g.font='900 66px "Zen Maru Gothic","Hiragino Maru Gothic ProN",sans-serif';g.fillStyle='rgba(60,35,30,.42)';g.textAlign='center';g.textBaseline='middle';g.fillText(t,256,50);
+ const m=new T.Mesh(new T.PlaneGeometry(4.6,.86),new T.MeshBasicMaterial({map:new T.CanvasTexture(k),transparent:true,depthWrite:false}));m.rotation.x=-Math.PI/2;m.position.set(tx,.012,tz);scene.add(m)};
+function floors(){fl('#e9bf87',-12,-9,0,-1.7,'病室',-7.4,-3,1);fl('#f6e6c8',-12,-1.7,29,1.7,'廊下',0,.6);fl('#f3d3b4',0,-9,12,-1.7,'処置コーナー',6.6,-2.4);fl('#c9b6d8',19,1.7,29,8,'汚物処理室',24.4,6.4);fl('#efcf9a',-2,1.7,12,8,'物品庫',3.4,5);
+ fl('#f0c79c',12,-9,24,-1.7,'ステーション',18,-3.4,1);fl('#e6b679',12,1.7,19,8,'デイルーム',15.6,7.3,1);fl('#bfe0dc',-7,1.7,-2,8,'トイレ',-3.7,7);fl('#cfe3c8',-12,1.7,-7,8,'多目的トイレ',-9.3,7.1);fl('#cfdcf0',24,-9,29,-1.7,'リハビリ室',26.6,-2.7,1);
+ const pl=(t,x,z)=>{sign(t,x,1.96,z+.1,1.5,.3,'#087f78','#ffffff');sign(t,x,1.96,z-.1,1.5,.3,'#087f78','#ffffff').rotation.y=Math.PI};
+ pl('201 病室',-1.65,-1.7);pl('処置コーナー',1.95,-1.7);pl('汚物処理室',26.75,1.7);pl('多目的トイレ',-9.1,1.7);pl('リハビリ室',26.45,-1.7);pl('物品庫',.95,1.7);pl('デイルーム',15.1,1.7);pl('トイレ',-4.75,1.7);{const q=sign('車いす置き場',8.7,.015,6.1,2.2,.34,'#1b8f86','#fff');q.rotation.x=-Math.PI/2}sign('点滴準備台',7,.5,-4.43,1.3,.26,'#fff','#c23b4e');
+ sign('スタッフステーション',17.7,.62,-1.61,3.6,.42,'#fff3dc','#2d2140');sign('手洗い',-11.38,1.5,-2.62,.6,.2,'#fff','#087f78').rotation.y=Math.PI/2;
+ sign('ベッドマップ',18.4,2.21,-8.84,1.6,.2,'#2d2140','#fff');sign('感染性廃棄物',11.88,1.42,-3.6,1.7,.26,'#fff','#c23b4e').rotation.y=-Math.PI/2;
+ sign('非常口',28.93,1.72,0,1,.3,'#1d8a55','#fff').rotation.y=-Math.PI/2;sign('エレベーター',-11.86,2.02,0,1.4,.26,'#fff','#2d2140').rotation.y=Math.PI/2;
+ for(const[n,x]of[['1',-10],['2',-6.2],['3',-2.4]])sign(n,x-1.75,1.95,-8.87,.3,.26,'#fff','#2d2140')}
+const wall=(x1,z1,x2,z2,c='#fff7e6',h=1.05)=>{const w=Math.abs(x2-x1)||.16,d=Math.abs(z2-z1)||.16,x=(x1+x2)/2,z=(z1+z2)/2;B(c,w,h,d,x,0,z);B('#d98b4a',w+.04,.07,d+.04,x,h,z);B('#c98a55',w+.03,.13,d+.03,x,0,z);block(x,z,w,d)};
+wall(-12,-9,29,-9,'#ffe9c9',2.3);B('#f2cfa0',41,.85,.04,8.5,.13,-8.9);wall(-12,-9,-12,8);wall(12,-9,12,-1.7);wall(12,1.7,12,8);wall(24,-9,24,-1.7);wall(29,-9,29,-.9);wall(29,.9,29,8);wall(19,1.7,19,8);wall(-7,1.7,-7,8);wall(-12,8,29,8,'#fff7e6',.35);wall(12,1.7,14,1.7);wall(16.2,1.7,25.8,1.7);wall(27.7,1.7,29,1.7);wall(22.8,-1.7,25.5,-1.7);wall(27.4,-1.7,29,-1.7);
+wall(-12,-1.7,-2.6,-1.7);wall(-.7,-1.7,1,-1.7);wall(2.9,-1.7,12,-1.7);wall(-12,1.7,-10,1.7);wall(-8.2,1.7,-5.6,1.7);wall(-3.9,1.7,0,1.7);wall(1.9,1.7,12,1.7);
+wall(0,-9,0,-1.7);wall(-2,1.7,-2,8);block(29,0,.2,2);B('#1d8a55',.1,1.95,1.75,29.05,0,0);B('#e8fff0',.12,.9,.5,29,.5,-.42);B('#e8fff0',.12,.9,.5,29,.5,.42);
+for(const[x1,x2,z]of[[-11.8,-4.2,-1.52],[3.1,11.7,-1.52],[-11.8,-10.1,1.52],[-8.1,-5.7,1.52],[-3.8,-.1,1.52],[2.1,13.8,1.52],[16.4,25.7,1.52],[27.8,28.8,1.52],[22.9,25.4,-1.52],[27.5,28.8,-1.52]])B('#b5622c',x2-x1,.09,.09,(x1+x2)/2,.78,z);
+for(const x of[-9.9,-6.1,-2.3,14.4,21.9,26.5]){B('#ffffff',2.1,1.05,.06,x,.95,-8.89);B('#8fd3ee',1.9,.85,.08,x,1.05,-8.88);B('#ffffff',.06,.85,.1,x,1.05,-8.87)}
+/* ベッド */
+const bed=(x,blanket,hair)=>{const g=G(x,-7.4);B('#d8cbb8',1.45,.35,2.8,0,.25,0,g);for(const a of[-.6,.6])for(const b of[-1.2,1.2])C('#5d5270',.14,.25,.14,a,0,b,g);
+ B('#fffaf0',1.35,.2,2.7,0,.6,0,g);B('#a8643a',1.5,.95,.12,0,.35,-1.4,g);B('#a8643a',1.5,.65,.12,0,.35,1.4,g);B('#ffffff',.95,.16,.55,0,.8,-.95,g);
+ O('#f2c19c',.46,.46,.46,0,.88,-.88,g);O(hair,.5,.36,.5,0,1.08,-.98,g);const b=O(blanket,1.3,.6,2.2,0,.56,.35,g);B(blanket,1.4,.14,1.75,0,.76,.45,g);
+ for(const s of[-1,1]){for(const h of[.86,1.08])B('#f7f3ea',.06,.06,1.3,s*.74,h,-.35,g);for(const z of[-1,-.35,.28])B('#f7f3ea',.06,.5,.06,s*.74,.62,z,g)}block(x,-7.4,1.55,2.9);
+ B('#c98a55',.7,.85,.6,x-1.35,0,-8.4);B('#a8643a',.6,.03,.02,x-1.35,.5,-8.09);block(x-1.35,-8.4,.7,.6);return g};
+bed(-10,'#7cc0b8','#6b6470');bed(-6.2,'#f29d7f','#d9d2cc');bed(-2.4,'#b69ad6','#4b342c');
+/* 家具 */
+const shelf=(x,z,w,c='#e6ddcf')=>{const g=G(x,z);for(const y of[.15,.75,1.35])B(c,w,.06,.75,0,y,0,g);for(const a of[-1,1])for(const b of[-.33,.33])B('#8c7f92',.06,1.5,.06,a*(w/2-.03),0,b,g);block(x,z,w,.8);return g};
+const wheel=(g,x,z,ry=0,wd=.62)=>{const w=G(x,z,g);w.rotation.y=ry;for(const s of[-1,1]){const r=new T.Mesh(new T.TorusGeometry(.34,.045,8,24),M('#40364f'));r.rotation.y=Math.PI/2;r.position.set(s*wd/2,.37,0);r.castShadow=true;w.add(r);C('#40364f',.05,.16,.16,s*wd/2,0,.45,w);B('#9a92a6',.05,.05,.5,s*wd/2,.75,.02,w);B('#9a92a6',.05,.75,.05,s*wd/2,.4,-.28,w);B('#40364f',.07,.06,.16,s*wd/2,1.12,-.36,w);B('#40364f',.16,.03,.2,s*.13,.12,.58,w)}B('#c23b4e',wd-.06,.08,.55,0,.42,0,w);B('#c23b4e',wd-.06,.55,.07,0,.5,-.28,w);return w};
+B('#c98a55',4.4,.9,1,7.2,0,-8.2);B('#fff3dc',4.6,.09,1.15,7.2,.9,-8.2);block(7.2,-8.2,4.6,1.15);
+OX=11;B('#40364f',.9,.04,.62,7,.99,-8,);const scr=B('#40364f',.9,.62,.05,7,1.02,-8.34);scr.rotation.x=-.2;const sc2=B('#9fe0d9',.8,.5,.02,7,1.09,-8.31);sc2.rotation.x=-.2;
+OX=0;B('#40364f',.42,.5,.3,5.6,.99,-8.3);B('#f7f3ea',.36,.05,.24,5.6,1.49,-8.3);for(let i=0;i<6;i++)B(['#e2725b','#4b9f97','#f2b134'][i%3],.13,.5,.4,8.4+i*.16,.99,-8.4);
+O('#f08a5d',.5,.42,.5,7,.45,-6.9).visible=false;
+B('#efe6d8',1,.9,2.6,11.4,0,-6.4);B('#ffffff',1.05,.08,2.7,11.4,.9,-6.4);B('#8fa9b5',.6,.03,1,11.4,.97,-6.9);tube([[11.8,.98,-6.9],[11.8,1.45,-6.9],[11.5,1.5,-6.9],[11.42,1.3,-6.9]],.04,'#9a92a6');block(11.4,-6.4,1.05,2.7);
+const cg=G(4,-4.8);B('#e2725b',1.25,.9,.8,0,.18,0,cg);B('#fff3dc',1.35,.07,.9,0,1.08,0,cg);for(let i=0;i<3;i++){B('#c95641',1.12,.24,.03,0,.24+i*.28,.41,cg);B('#fff',.3,.04,.04,0,.36+i*.28,.43,cg)}for(const a of[-.5,.5])for(const b of[-.3,.3])C('#40364f',.14,.18,.14,a,0,b,cg);block(4,-4.8,1.35,.9);
+B('#d8cbb8',.9,.85,.7,9.7,0,-3.8);B('#fff',1,.07,.8,9.7,.85,-3.8);block(9.7,-3.8,1,.8);
+OX=31;shelf(-10.7,2.6,1.7);B('#cfc3d6',1.5,.85,.9,-8.5,0,2.4);B('#8fa9b5',1.1,.05,.6,-8.5,.86,2.4);tube([[-8.5,.85,2.08],[-8.5,1.4,2.08],[-8.5,1.45,2.3],[-8.5,1.25,2.36]],.04,'#746a80');block(-8.5,2.4,1.5,.9);
+B('#cfc3d6',1.7,.8,.85,-6.5,0,2.4);B('#fff',1.8,.06,.95,-6.5,.8,2.4);block(-6.5,2.4,1.8,.95);
+C('#746a80',.6,.7,.6,-3,0,6.8);C('#e8b23a',.64,.08,.64,-3,.7,6.8);block(-3,6.8,.6,.6);
+C('#746a80',.6,.7,.6,-3.8,0,6.9);C('#c23b4e',.64,.08,.64,-3.8,.7,6.9);block(-3.8,6.9,.6,.6);OX=0;
+shelf(4,2.5,2.8);shelf(7.3,2.5,2.2);shelf(10.6,2.5,2.2);
+for(let i=0;i<4;i++)B('#d9c7f0',.42,.32,.5,6.5+i*.52,.21,2.5),B('#8cc9c1',.42,.32,.5,6.5+i*.52,.81,2.5);
+/* 置き場所の枠 */
+const fr=(x,z,w,d)=>{for(const s of[-1,1]){B('#1b8f86',w,.02,.07,x,0,z+s*d/2);B('#1b8f86',.07,.02,d,x+s*w/2,0,z)}};for(const x of[5,6.4,7.8])fr(x,7,1.15,1.35);fr(9.4,7,1.5,1.35);
+wheel(scene,5,6.95);wheel(scene,6.4,6.95);block(5,6.95,.75,1);block(6.4,6.95,.75,1);
+
+/* ===== 作り込み：建具・設備・人 ===== */
+const pole=(x,z,p,bag)=>{const g=G(x,z,p);C('#b9b3c4',.05,1.9,.05,0,.12,0,g);C('#8c7f92',.12,.08,.12,0,.12,0,g);for(let i=0;i<5;i++){const a=i*1.2566,l=G(0,0,g);l.rotation.y=a;B('#8c7f92',.045,.045,.34,0,.12,.17,l);O('#2d2140',.07,.12,.12,0,0,.33,l);C('#9a92a6',.03,.06,.03,0,.09,.33,l)}B('#b9b3c4',.38,.03,.03,0,2,0,g);for(const s of[-1,1])B('#b9b3c4',.03,.08,.03,s*.18,1.95,0,g);if(bag){B('#dff3fa',.22,.34,.07,.16,1.6,0,g);B('#8fd3ee',.2,.16,.075,.16,1.61,0,g);C('#dff3fa',.05,.12,.05,.16,1.46,0,g);B('#4b9f97',.2,.26,.16,0,1.02,.08,g)}return g};
+const frame=(x1,x2,z)=>{for(const x of[x1,x2])B('#a8643a',.12,2.1,.24,x,0,z);B('#a8643a',x2-x1+.12,.34,.18,(x1+x2)/2,1.79,z)};
+frame(-2.6,-.7,-1.7);frame(1,2.9,-1.7);frame(-5.6,-3.9,1.7);frame(-10,-8.2,1.7);frame(25.8,27.7,1.7);frame(25.5,27.4,-1.7);frame(0,1.9,1.7);frame(14,16.2,1.7);
+const sld=(x,z)=>{B('#d9955a',1.3,1.75,.07,x,.02,z);B('#dff3fa',.24,.9,.09,x-.35,.65,z);B('#8c7f92',.05,.5,.13,x+.5,.7,z)};sld(.08,-1.56);sld(-10.75,1.86);sld(28.3,1.86);
+/* 廊下 */
+for(const s of[-1,1])B('#b9b3c4',.08,1.85,.72,-11.9,0,s*.38);B('#746a80',.1,1.98,1.72,-11.96,0,0);B('#f2b134',.06,.16,.1,-11.88,1,1.05);
+B('#4b9f97',40,.012,.07,8.5,0,-.3).castShadow=false;B('#f0967f',40,.012,.07,8.5,0,-.16).castShadow=false;
+const ext=(x,z)=>{C('#c23b4e',.22,.55,.22,x,.05,z);C('#2d2140',.09,.12,.09,x,.6,z);B('#fff',.4,.05,.3,x,0,z);block(x,z,.3,.3,.15)};ext(11.6,-1.35);ext(-11.4,-1.3);
+/* 病室 */
+const outlet=(x)=>{B('#f7f3ea',.62,.62,.07,x,1.2,-8.87);['#2e9e5b','#f2c21a','#2d2140'].forEach((c,i)=>{const m=C(c,.13,.06,.13,x-.18+i*.18,1.55,-8.83);m.rotation.x=Math.PI/2});B('#fff',.2,.13,.05,x-.12,1.28,-8.82);C('#e33e2b',.07,.05,.07,x+.17,1.3,-8.82).rotation.x=Math.PI/2};
+[-11.75,-7.95,-4.15].forEach((x,i)=>outlet(x+(i?0:.35)));
+for(const x of[-8.35,-4.5]){B('#b9b3c4',.04,.04,3.4,x,2.25,-7.2);for(let i=0;i<7;i++)C(i%2?'#bfe3dc':'#a9d6ce',.15,1.95,.15,x+(i%2-.5)*.06,.3,-8.78+i*.1)}
+B('#b9b3c4',11.8,.04,.04,-6,2.25,-5.5);for(let i=0;i<8;i++)C(i%2?'#bfe3dc':'#a9d6ce',.15,1.95,.15,-11.85+i*.09,.3,-5.5+(i%2-.5)*.06);
+for(const x of[-11.4,-7.6]){B('#2d2140',.52,.34,.05,x,1.02,-8.68);C('#746a80',.07,.18,.07,x,.85,-8.68)}
+for(const[x,z]of[[-4.75,-5.75],[-8.9,-5.35]])for(const s of[-1,1])B('#4b6fb0',.1,.06,.26,x+s*.08,0,z);
+C('#c23b4e',.44,.09,.44,-3.75,.45,-5.75);C('#8c7f92',.07,.45,.07,-3.75,0,-5.75);C('#8c7f92',.36,.04,.36,-3.75,0,-5.75);block(-3.75,-5.75,.4,.4,.15);
+B('#c98a55',.62,.72,.95,-11.6,0,-2.65);B('#fff',.7,.12,1.05,-11.6,.72,-2.65);O('#cfe6ee',.42,.1,.6,-11.55,.77,-2.65);tube([[-11.85,.84,-2.65],[-11.85,1.1,-2.65],[-11.6,1.08,-2.65]],.03,'#9a92a6');block(-11.6,-2.65,.7,1.05);C('#5cc3ea',.12,.22,.12,-11.75,.84,-2.25);
+C('#b9b3c4',.36,.48,.36,-10.8,0,-2.1);C('#746a80',.38,.05,.38,-10.8,.48,-2.1);block(-10.8,-2.1,.3,.3,.15);
+/* 処置コーナー */
+B('#f7f3ea',.95,1.75,.8,.75,0,-8.45);B('#dff3fa',.75,1.05,.03,.75,.6,-8.04);for(let i=0;i<9;i++)B(['#8fd3ee','#f7b8a6','#fff'][i%3],.16,.18,.03,.5+(i%3)*.25,.68+(i/3|0)*.33,-8.01);block(.75,-8.45,.95,.8);
+B('#c98a55',2,.8,.65,3.05,0,-8.5);B('#fff3dc',2.05,.95,.45,3.05,.8,-8.6);for(let k=0;k<2;k++)for(let i=0;i<6;i++)B(['#4b9f97','#fff','#f2b134'][(i+k)%3],.22,.26,.06,2.25+i*.32,.9+k*.42,-8.36);block(3.05,-8.5,2,.7);
+B('#c98a55',2.6,.55,.5,9.6,1.55,-8.65);for(let i=0;i<4;i++)B('#f0c79c',.58,.45,.03,8.7+i*.62,1.6,-8.39);
+['#8fd3ee','#d9c7f0','#f7b8a6'].forEach((c,i)=>{B(c,.05,.17,.34,11.88,1.12,-8.4+i*.42);B('#fff',.05,.08,.14,11.85,1.16,-8.4+i*.42)});
+{const x=1.2,z=-5.4;for(const a of[-.32,.32])for(const b of[-.85,.85])C('#746a80',.09,.55,.09,x+a,0,z+b);B('#9a92a6',.78,.06,2,x,.5,z);B('#5fa9a2',.8,.14,2.05,x,.56,z);B('#fff',.6,.1,.4,x,.7,z-.75);B('#fff',.82,.02,1.2,x,.7,z+.35);block(x,z,.85,2.1)}
+const ivs=(x,z)=>{pole(x,z);block(x,z,.25,.25,.12)};ivs(.5,-6.9);
+[['#c23b4e',-4.4],['#e8852b',-3.6],['#f2c21a',-2.8]].forEach(([c,z])=>{B('#f7f3ea',.5,.62,.55,11.6,0,z);B(c,.54,.08,.6,11.6,.62,z);B(c,.02,.2,.2,11.34,.24,z);block(11.6,z,.5,.6)});
+B('#f7f3ea',2.2,.06,1,7,.89,-4.9);B('#5fa9a2',2.2,.05,1,7,.84,-4.9);for(const a of[-1,1])for(const b of[-.42,.42])C('#8c7f92',.07,.85,.07,7+a,0,-4.9+b);B('#d8cbb8',2.05,.05,.85,7,.25,-4.9);for(let i=0;i<4;i++)B(i%2?'#8fd3ee':'#fff',.4,.28,.5,6.3+i*.47,.3,-4.9);block(7,-4.9,2.2,1);
+/* 汚物処理室 */
+OX=31;B('#dfe3e6',.85,1.45,.95,-11.5,0,6);B('#8fa9b5',.04,.7,.7,-11.06,.35,6);B('#2d2140',.05,.12,.5,-11.06,1.2,6);C('#2e9e5b',.07,.04,.07,-11.05,1.23,5.65).rotation.z=Math.PI/2;block(-11.5,6,.85,.95);
+[['#5f8fd0',-9.7],['#fff',-8.8]].forEach(([c,x])=>{for(const a of[-.3,.3])for(const b of[-.24,.24])C('#8c7f92',.04,.85,.04,x+a,0,7.2+b);O(c,.6,.85,.5,x,.06,7.2);B('#8c7f92',.68,.04,.56,x,.85,7.2);block(x,7.2,.66,.55)});
+for(let i=0;i<3;i++){C('#c98a55',.04,1.25,.04,-2.35,.12,3.2+i*.35);B(['#5f8fd0','#c23b4e','#f2c21a'][i],.16,.14,.24,-2.35,.02,3.2+i*.35)}B('#746a80',.1,.06,1.1,-2.15,.95,3.55);block(-2.35,3.55,.3,1.1);
+B('#f7f3ea',.08,.32,.5,-11.88,.7,4.3);B('#8fd3ee',.09,.12,.3,-11.86,.76,4.3);
+OX=0;/* 物品庫 */
+for(let i=0;i<4;i++)ivs(11.4,5.2+i*.62);
+{const x=-1.4,z=6.9;for(let i=0;i<3;i++){C('#2d2140',.24,1,.24,x,.08,z-.4+i*.4);C('#b9b3c4',.1,.13,.1,x,1.08,z-.4+i*.4)}B('#d98b4a',.42,.06,1.3,x,.6,z);B('#d98b4a',.42,.08,1.3,x,0,z);block(x,z,.4,1.3)}
+for(const x of[1.6,2.8]){C('#746a80',.5,.06,.5,x,0,7.2);C('#9a92a6',.07,.9,.07,x,.05,7.2);B('#f7f3ea',.55,.42,.3,x,.95,7.2);B('#2d2140',.44,.28,.02,x,1.03,7.04);B('#4b9f97',.5,.07,.36,x,.6,7.2);block(x,7.2,.5,.45)}
+B('#5fa9a2',.6,.22,.32,-1.4,0,4.6);B('#5fa9a2',.6,.44,.3,-1.4,0,4.9);block(-1.4,4.75,.6,.6);
+/* 人 */
+const human=(p,top,leg,hair,bun,skin='#f6cba8')=>{const L=[],A=[];for(const s of[-1,1]){const l=G(s*.12,0,p);l.position.y=.55;B(leg,.19,.5,.21,0,-.45,0,l);B('#fff',.2,.13,.32,0,-.55,.05,l);L.push(l);const r=G(s*.31,0,p);r.position.y=1.08;B(top,.15,.26,.17,0,-.24,0,r);B(skin,.12,.26,.13,0,-.48,0,r);A.push(r)}
+C(top,.52,.6,.4,0,.52,0,p);O(top,.52,.24,.4,0,1,0,p);O(skin,.56,.56,.54,0,1.12,0,p);O(hair,.61,.5,.58,0,1.27,-.06,p);if(bun)O(hair,.26,.26,.26,0,1.62,-.17,p);O(skin,.48,.36,.2,0,1.17,.18,p);for(const s of[-1,1]){O('#2d2140',.055,.08,.04,s*.11,1.34,.275,p);O('#f0967f',.09,.05,.03,s*.17,1.25,.255,p)}B('#c4574a',.09,.02,.02,0,1.21,.285,p);return{legs:L,arms:A}};
+const sit=(x,z,ry,top,leg,hair,bun)=>{const g=G(x,z);g.rotation.y=ry;g.position.y=-.12;const h=human(g,top,leg,hair,bun);h.legs.forEach(l=>{l.position.y=.58;l.rotation.x=-1.45});h.arms.forEach(a=>a.rotation.x=-.9);return h};
+const chair=(x,z,ry,c)=>{const g=G(x,z);g.rotation.y=ry;B(c,.5,.08,.48,0,.42,0,g);B(c,.5,.5,.07,0,.5,-.22,g);for(const a of[-.2,.2])for(const b of[-.19,.19])C('#8c5a35',.05,.42,.05,a,0,b,g);block(x,z,.45,.45,.16)};
+const desk=(x,z,ry)=>{const g=G(x,z);g.rotation.y=ry;B('#40364f',.66,.42,.05,0,.94,-.12,g);B('#9fe0d9',.58,.34,.02,0,.98,-.09,g);B('#40364f',.12,.16,.1,0,.79,-.12,g);B('#f7f3ea',.5,.03,.18,0,.79,.16,g)};
+/* スタッフステーション */
+B('#c98a55',7.2,.92,.5,17.7,0,-1.92);B('#fff3dc',7.4,.08,.78,17.7,.92,-1.95);B('#a8643a',7.22,.1,.52,17.7,0,-1.9);block(17.7,-1.95,7.4,.75);
+B('#40364f',.3,.09,.24,15.2,1,-2);C('#fff',.12,.2,.12,20.6,1,-1.9);B('#5cc3ea',.13,.1,.13,20.6,1,-1.9);B('#c98a55',.4,.24,.05,19.6,1,-1.95);
+B('#e0a869',3.8,.08,1.4,17.6,.7,-4.6);for(const a of[-1.7,1.7])for(const b of[-.55,.55])B('#8c7f92',.08,.7,.08,17.6+a,0,-4.6+b);block(17.6,-4.6,3.8,1.4);
+const lap=(x,z)=>{B('#40364f',.56,.03,.36,x,.78,z);const m=B('#40364f',.56,.32,.03,x,.8,z+.22);m.rotation.x=.35};
+lap(17,-4.75);lap(18.7,-4.75);chair(17,-5.75,0,'#4b9f97');chair(18.7,-5.75,0,'#4b9f97');
+B('#c98a55',3.3,.9,.75,18,0,-8.4);B('#fff3dc',3.4,.09,.85,18,.9,-8.4);block(18,-8.4,3.4,.85);
+B('#c98a55',2.6,1.5,.5,14.2,0,-8.6);for(let k=0;k<3;k++){B('#7d4a2a',2.4,.38,.04,14.2,.1+k*.47,-8.34);for(let i=0;i<13;i++)B(['#e2725b','#4b9f97','#f2b134','#7fa8dd'][(i+k)%4],.13,.32,.06,13.15+i*.175,.12+k*.47,-8.3)}block(14.2,-8.6,2.6,.55);
+B('#fff',3.2,.95,.06,18.4,1.14,-8.88);for(let k=0;k<3;k++)for(let i=0;i<8;i++)B((i*5+k*3)%7<2?'#f7b8a6':(i+k)%5?'#bfe3dc':'#ffe08a',.3,.22,.03,17.05+i*.385,1.2+k*.29,-8.84);
+B('#c98a55',2.4,.72,.75,22.2,0,-8.45);B('#fff3dc',2.5,.06,.85,22.2,.72,-8.45);block(22.2,-8.45,2.5,.85);for(const x of[21.6,22.75]){B('#2d2140',1,.62,.06,x,.95,-8.6);B('#2d2140',.14,.18,.1,x,.78,-8.6);for(let i=0;i<3;i++)tube(Array.from({length:12},(_,j)=>[x-.42+j*.076,1.12+i*.17+(j%4===2?.09:j%4===3?-.04:0),-8.56]),.009,['#5fe06a','#ffe14d','#6fd0ff'][i])}
+B('#5f8fd0',.75,.85,.6,13,.15,-5.6);B('#fff',.8,.05,.65,13,1,-5.6);for(let i=0;i<4;i++)B('#a9c4ea',.03,.15,.5,13.39,.22+i*.19,-5.6);block(13,-5.6,.8,.65);
+B('#8c7f92',.75,.05,.6,22.75,.72,-5);B('#8c7f92',.75,.05,.6,22.75,.25,-5);for(const a of[-.34,.34])for(const b of[-.26,.26])C('#746a80',.05,.8,.05,22.75+a,0,-5+b);block(22.75,-5,.8,.65);
+/* デイルーム */
+const din=x=>{B('#fff3dc',1.6,.07,1.15,x,.7,5.6);B('#d98b4a',1.62,.04,1.17,x,.68,5.6);C('#8c7f92',.12,.68,.12,x,0,5.6);C('#8c7f92',.8,.05,.8,x,0,5.6);block(x,5.6,1.5,1.1,.2);for(const a of[-.4,.4]){chair(x+a,4.75,0,'#e2725b');chair(x+a,6.45,Math.PI,'#e2725b')}};din(14.4);din(17.1);
+sit(17.5,4.75,0,'#b9cdea','#b9cdea','#cfc8c4');C('#4b9f97',.13,.16,.13,17.3,.77,5.4);B('#fff',.42,.02,.3,17.6,.77,5.35);
+B('#c98a55',1.7,.5,.45,17.7,0,2.1);B('#2d2140',1.5,.85,.07,17.7,.62,2.05);B('#8fd3ee',1.4,.75,.02,17.7,.67,2.1);B('#8fbf5a',1.4,.25,.03,17.7,.67,2.1);C('#ffe14d',.2,.02,.2,18.05,1.2,2.12).rotation.x=Math.PI/2;block(17.7,2.1,1.7,.5);
+B('#f7f3ea',.5,1.1,.5,12.5,0,2.4);C('#8fd3ee',.36,.42,.36,12.5,1.1,2.4);B('#5cc3ea',.08,.07,.1,12.42,.78,2.68);B('#e33e2b',.08,.07,.1,12.58,.78,2.68);block(12.5,2.4,.5,.5);
+B('#c98a55',.4,1,1.5,12.35,0,4);for(let k=0;k<2;k++)for(let i=0;i<8;i++)B(['#e2725b','#7fa8dd','#f2b134','#b69ad6'][(i+k)%4],.06,.32,.13,12.55,.1+k*.45,3.4+i*.17);block(12.35,4,.45,1.5);
+const plant=(x,z)=>{C('#e8dcc8',.45,.42,.45,x,0,z);for(let i=0;i<7;i++){const m=O(i%2?'#4f9a4a':'#6db85e',.26,.8,.14,x+Math.cos(i*.9)*.17,.4+(i%3)*.1,z+Math.sin(i*.9)*.17);m.rotation.z=-Math.cos(i*.9)*.5;m.rotation.x=Math.sin(i*.9)*.5}block(x,z,.35,.35,.2)};plant(18.45,7.35);plant(23.4,-2.5);
+/* トイレ（病室の向かい） */
+OX=-26;const pan=z=>{B('#fff',.35,.85,.6,19.35,0,z);B('#fff',.7,.36,.36,19.85,0,z);O('#fff',.85,.24,.6,19.95,.32,z);O('#8fb7c4',.5,.06,.34,20.02,.52,z);B('#fff',.05,.42,.5,19.56,.5,z);block(19.75,z,1.1,.6);
+ tube([[19.2,.75,z-.78],[20.5,.75,z-.78],[20.62,.8,z-.78],[20.62,1.3,z-.78]],.035,'#e8852b');B('#fff',.14,.14,.12,20.25,.85,z-.8);C('#e33e2b',.08,.05,.08,20.75,.75,z-.82).rotation.x=Math.PI/2};
+pan(4.4);pan(6.8);for(const z of[3.5,5.9]){B('#fff7e6',1.95,1.05,.09,20,0,z);B('#d98b4a',1.97,.06,.12,20,1.05,z);block(20,z,1.95,.1)}
+B('#c98a55',1.5,.7,.55,23.1,0,2.15);B('#fff',1.55,.12,.62,23.1,.7,2.15);O('#cfe6ee',.6,.1,.36,23.1,.75,2.17);tube([[23.1,.82,1.93],[23.1,1.08,1.93],[23.1,1.05,2.12]],.03,'#9a92a6');B('#cfe9f2',1.1,.75,.05,23.1,1.12,1.82);C('#5cc3ea',.11,.2,.11,23.6,.82,2.1);block(23.1,2.15,1.55,.6);
+C('#b9b3c4',.32,.42,.32,23.6,0,3.1);block(23.6,3.1,.3,.3,.12);
+/* 多目的トイレ：手すりを多めに */
+OX=-31;pan(5.2);tube([[19.3,.75,5.75],[20.5,.75,5.75],[20.5,.62,5.75],[19.3,.62,5.75]],.035,'#e8852b');B('#8c7f92',.12,.5,.14,19.2,.45,5.75);OX=0;
+B('#fff',.07,.5,.62,-11.36,.95,5.2);for(const z of[4.42])B('#fff7e6',.1,1.05,.1,-10.4,0,z),block(-10.4,z,.1,.1,.1);
+B('#fff',.6,.13,.85,-7.42,.72,3.6);O('#cfe6ee',.36,.1,.5,-7.42,.78,3.6);B('#cfe9f2',.05,.8,.8,-7.1,1.1,3.6);tube([[-7.15,.8,3.02],[-7.9,.8,3.02],[-7.9,.8,4.18],[-7.15,.8,4.18]],.035,'#e8852b');for(const z of[3.02,4.18])C('#e8852b',.07,.8,.07,-7.85,0,z);block(-7.45,3.6,.9,1.25);C('#5cc3ea',.11,.2,.11,-7.3,.85,3.95);
+B('#c98a55',.6,.75,1.3,-7.4,0,6.6);B('#bfe3f2',.64,.12,1.34,-7.4,.75,6.6);block(-7.4,6.6,.6,1.3);C('#b9b3c4',.32,.42,.32,-11.5,0,3.7);block(-11.5,3.7,.3,.3,.12);
+tube([[-11.85,.78,2.2],[-11.85,.78,3.3],[-11.85,.78,4.1]],.04,'#e8852b');
+/* リハビリ室 */
+for(const s of[-1,1]){B('#e8b26a',.08,.07,3.4,26.4+s*.48,.86,-5.6);for(const z of[-7.1,-5.6,-4.1])C('#9a92a6',.07,.86,.07,26.4+s*.48,0,z);block(26.4+s*.48,-5.6,.08,3.3,.1)}B('#5f8fd0',1.3,.02,3.6,26.4,0,-5.6);
+B('#c98a55',1.1,.38,2,24.75,0,-7.6);B('#7fa8dd',1.14,.14,2.04,24.75,.38,-7.6);B('#fff',.7,.1,.35,24.75,.52,-8.35);block(24.75,-7.6,1.1,2);
+for(let i=0;i<3;i++)B(i%2?'#f0c79c':'#d98b4a',1,.2*(i+1),.42,28.3,0,-6.6-i*.42);for(const s of[-1,1])B('#9a92a6',.05,.05,1.3,28.3+s*.5,1,-7);block(28.3,-7,1,1.35);
+O('#e2725b',.75,.75,.75,28.3,0,-4.6);block(28.3,-4.6,.6,.6);O('#4b9f97',.55,.55,.55,28.35,0,-3.7);block(28.35,-3.7,.4,.4);
+/* 外の木 */
+for(let i=0;i<12;i++){const x=-12.5+i*3.85;C('#8c5a35',.22,.8,.22,x,-.42,-10.4);O(i%2?'#5da552':'#75bb62',1.7,1.9+(i%3)*.35,1.4,x,.1,-10.5)}
+/* 場面ごとの 前(b)・後(a) */
+const spill=(g,x,y,z,w,d,c='#9a6a3a')=>{const m=C(c,w,.012,d,x,y,z,g);m.castShadow=false;return m};
+const mk={
+table:(b,a)=>{for(const g of[b,a]){B('#e0a869',1.75,.08,.75,-10,1.12,-6.7,g);B('#8c7f92',.08,1.05,.08,-9.05,.08,-6.7,g);B('#8c7f92',.1,.08,.8,-9.05,.02,-6.7,g);}
+ spill(b,-10.4,1.2,-6.6,.42,.3);spill(b,-9.8,1.2,-6.5,.3,.2,'#7d4e27');spill(b,-9.5,1.2,-6.85,.2,.2);C('#fff',.2,.24,.2,-10.1,1.2,-6.85,b);B('#7fb7e6',.36,.14,.22,-9.45,1.2,-6.55,b);O('#fff',.2,.13,.18,-10.62,1.2,-6.85,b);O('#fff',.16,.12,.18,-9.8,1.2,-6.8,b);
+ C('#fff',.18,.22,.18,-9.4,1.2,-6.85,a)},
+rail:(b,a)=>{for(let i=0;i<5;i++)O('#8a5a2c',.12,.1,.17,-5.45,1.06+(i%2)*.01,-8.1+i*.27,b);B('#9fe0d9',.09,.05,1,-5.46,1.1,-7.75,a)},
+call:(b,a)=>{tube([[-6.95,.95,-8.7],[-7.1,.5,-7.6],[-7.35,.05,-6.9],[-7.4,.05,-6.3]],.025,'#f7f3ea',b);B('#f7f3ea',.17,.1,.34,-7.4,.01,-6.15,b);C('#e33e2b',.12,.05,.12,-7.4,.1,-6.1,b);
+ tube([[-6.95,.95,-8.7],[-6.85,.95,-8.2],[-6.7,.95,-7.8]],.025,'#f7f3ea',a);B('#f7f3ea',.17,.1,.34,-6.65,.92,-7.6,a);C('#e33e2b',.12,.05,.12,-6.65,1.01,-7.55,a)},
+cord:(b,a)=>{tube([[-1.1,.9,-6.6],[-1.2,.05,-6.2],[-2,.04,-5.3],[-1.3,.04,-4.6],[-.7,.04,-4.1],[-.1,.3,-3.9]],.04,'#2d2140',b);tube([[-1.1,.9,-6.7],[-1.05,.5,-7.4],[-1,.4,-8.3],[-1,.6,-8.9]],.04,'#2d2140',a)},
+bag:(b,a)=>{const g=O('#e2725b',.62,.62,.5,-11.4,0,-6,b);B('#c95641',.3,.12,.06,-11.4,.58,-6,b);B('#8fd3ee',.5,.1,.4,-11.2,.01,-5.35,b).rotation.y=.4;B('#e2725b',.46,.24,.4,-11.35,.86,-8.4,a)},
+cab:(b)=>{C('#fff',.16,.2,.16,-3.9,.85,-8.3,b);B('#4b9f97',.24,.2,.1,-3.6,.85,-8.45,b)},
+chair:(b,a)=>{wheel(b,-8.2,-1,.25);const w=(x,z,g)=>{B('#9a92a6',1,.05,.6,x,.25,z,g);B('#9a92a6',1,.05,.6,x,.8,z,g);for(const s of[-1,1])for(const t of[-1,1])B('#746a80',.05,.95,.05,x+s*.47,0,z+t*.27,g)};w(-6.8,-1.05,b);B('#d9c7f0',.4,.3,.4,-6.9,.85,-1.05,b);
+ wheel(a,7.8,6.95);w(9.4,7,a)},
+gel:(b,a)=>{for(const[g,c]of[[b,'#efe6d8'],[a,'#5cc3ea']]){C('#746a80',.4,.05,.4,-3.2,0,-1.3,g);C('#746a80',.07,.8,.07,-3.2,0,-1.3,g);C(c,.26,.36,.26,-3.2,.8,-1.3,g);C('#fff',.1,.12,.1,-3.2,1.16,-1.3,g);B('#fff',.2,.05,.08,-3.13,1.28,-1.3,g)}C('#5cc3ea',.265,.03,.265,-3.2,.8,-1.3,b)},
+park:()=>{},mwc:()=>{},
+desk:(b,a)=>{for(let i=0;i<9;i++)B(i%3?'#fff':'#ffe08a',.36,.035,.46,16.15+(i%2)*.06,.78+i*.036,-4.9,b).rotation.y=(i*1.3%1)-.5;for(let i=0;i<4;i++)B('#fff',.3,.012,.4,16.1+i*.13,.785+i*.003,-4.25,b).rotation.y=i*.8;B('#b0486a',.42,.32,.2,16.35,.78,-4.4,b);tube([[16.2,1.08,-4.4],[16.35,1.3,-4.4],[16.5,1.08,-4.4]],.025,'#8a3350',b);B('#e8852b',.22,.05,.15,15.95,.8,-4.3,b).rotation.y=.5;C('#7d4e27',.13,.18,.13,15.9,.78,-4.6,b);B('#fff',.3,.03,.4,16.1,.78,-4.9,a)},
+hrail:(b,a)=>{for(let i=0;i<11;i++)O('#6b4020',.2,.05,.11,4.6+i*.29,.85,-1.5+(i%2)*.02,b);B('#e09a5c',3.4,.012,.06,6,.872,-1.52,a)},
+mop:(b,a)=>{C('#7fa8dd',.55,.42,.55,27.3,.03,5,b);C('#6f7f6a',.48,.02,.48,27.3,.42,5,b);const h=C('#c98a55',.045,1.5,.045,27.4,.3,5.1,b);h.rotation.z=-.25;for(let i=0;i<7;i++)O('#8a8f86',.16,.3,.1,27.2+Math.cos(i)*.14,.32,5+Math.sin(i)*.14,b);for(let i=0;i<4;i++)spill(b,26.95+i*.22,.006,5.45-(i%2)*.75,.24,.16,'#8fa58c');
+ C('#7fa8dd',.55,.42,.55,28.5,.02,5.4,a);B('#f7f3ea',.16,.14,.24,28.65,.02,4.3,a);C('#c98a55',.04,1.25,.04,28.65,.12,4.3,a)},
+iv:(b,a)=>{const sy=(x,z,r,g)=>{const m=C('#dff3fa',.07,.34,.07,x,.8,z,g);m.rotation.z=Math.PI/2;m.rotation.y=r;const n=C('#4b9f97',.08,.06,.08,x+.02,1,z+.1,g);n.rotation.x=1.5};
+ spill(b,6.5,.951,-4.8,.5,.34,'#d9b23a');spill(b,7.3,.951,-5.1,.34,.24,'#a9c46a');spill(b,7.7,.951,-4.7,.28,.2,'#c23b4e');for(let i=0;i<8;i++)spill(b,6.2+i*.22,.952,-5.2+(i*3%7)*.1,.09,.07,'#8a5a2c');
+ sy(6.8,-5.1,.5,b);sy(7.5,-4.65,-.7,b);for(let i=0;i<4;i++){const m=C(i%2?'#c97b3a':'#dff3fa',.1,.2,.1,7.75+(i%2)*.16,.95,-5.15+i*.12,b);if(i%2)m.rotation.z=1.5}
+ for(let i=0;i<5;i++)B(i%2?'#fff':'#bfe3f2',.3,.03,.2,6.25+i*.36,.955,-4.62-(i%3)*.24,b).rotation.y=i*.9;B('#fff',.24,.1,.2,6.15,.95,-5.15,b).rotation.y=.4;B('#bfe3f2',.3,.02,.2,6.2,.01,-4.1,b).rotation.y=.7;B('#fff',.2,.02,.14,7.9,.01,-4.2,b);
+ B('#9fe0d9',.95,.05,.6,7,.95,-4.9,a);B('#7cc8bd',.95,.09,.04,7,.95,-4.6,a);B('#dff3fa',.3,.07,.42,6.8,1,-4.9,a);B('#fff',.2,.02,.2,6.8,1.07,-4.9,a);C('#fff',.07,.3,.07,7.25,.9,-4.9,a).rotation.x=1.5;B('#fff',.16,.08,.16,7.32,1,-5.05,a);C('#5cc3ea',.13,.24,.13,7.85,.95,-5.15,a)},
+cart:(b,a)=>{const c=['#8fd3ee','#fff','#f2b134','#d9c7f0','#8cc9c1','#f7b8a6'];for(let i=0;i<19;i++){const m=B(c[i%6],.28+(i%3)*.06,.16,.26,3.6+(i%4)*.27,1.15+(i/7|0)*.17,-5.05+(i%3)*.24,b);m.rotation.y=(i*1.7%1)-.5}B('#fff',.3,.12,.2,3.1,.01,-4.3,b).rotation.y=.6;B('#8fd3ee',.4,.18,.5,3.65,1.15,-4.8,a);B('#fff',.4,.18,.5,4.3,1.15,-4.8,a)},
+pc:(b,a)=>{for(let i=0;i<9;i++)spill(b,6.65+i*.09,1.032,-7.85-(i*7%5)*.06,.09,.07,'#b9a58c');C('#7d4e27',.22,.32,.22,7.75,.99,-7.85,b);C('#fff',.24,.04,.24,7.75,1.31,-7.85,b);spill(b,7.95,.992,-7.75,.28,.2,'#7d4e27');B('#9fe0d9',.78,.012,.26,7,1.032,-7.95,a)},
+sharp:(b,a)=>{for(const[g,h]of[[b,1],[a,0]]){B('#f2c21a',.55,.6,.45,9.7,.92,-3.8,g);B('#c23b4e',.6,.07,.5,9.7,1.52,-3.8,g);B('#2d2140',.26,.2,.02,9.7,1.1,-3.57,g)}for(let i=0;i<6;i++){const m=C(i%2?'#dff3fa':'#fff',.055,.42,.055,9.5+i*.08,1.5,-3.8+(i%3)*.08,b);m.rotation.z=(i-2.5)*.2}},
+sink:(b,a)=>{for(let i=0;i<4;i++){B(i%2?'#fff':'#8cc9c1',.34,.12,.3,11.15+(i%2)*.4,.98+(i/2|0)*.12,-6.05+(i%3)*.12,b).rotation.y=i*.4}for(let i=0;i<7;i++)spill(b,11.05+(i*5%7)*.1,.985,-6.3+i*.13,.13,.09,'#6fb9d8');B('#8cc9c1',.5,.35,.6,11.45,.98,-5.4,a)},
+linen:(b,a)=>{for(const y of[.21,.81,1.41])for(let i=0;i<3;i++)B(['#fff','#bfe3f2','#fff'][i],1.2,.12,.6,-10.7,y+i*.12,2.6,b);for(const y of[.21,.81])C('#746a80',.4,.3,.4,-10.7+(y>.5?.3:-.3),y,2.6,a)},
+basin:(b,a)=>{for(let i=0;i<5;i++)C(i%2?'#f7b8a6':'#f29d7f',.7,.13,.7,-6.6+(i%2)*.05,.87+i*.13,2.4,b);for(let i=0;i<5;i++)spill(b,-6.1+(i%3)*.12,.862,2.2+i*.1,.16,.1,'#6fb9d8');for(let i=0;i<4;i++){const m=C('#f29d7f',.62,.12,.62,-7.1+i*.38,1.1,2.4,a);m.rotation.z=1.35}B('#746a80',1.6,.08,.5,-6.55,.86,2.4,a)},
+box:(b,a)=>{const q=(x,y,z,r)=>{const m=B('#c4925a',.95,.65,.75,x,y,z,b);m.rotation.y=r;const t=B('#ead0a4',.14,.66,.76,x,y,z,b);t.rotation.y=r};q(8,0,4.7,.1);q(9.1,0,4.6,-.15);q(8.5,.65,4.65,.25);for(let i=0;i<4;i++)B('#f7b8a6',.42,.32,.5,6.5+i*.52,1.41,2.5,a)},
+stock:(b,a)=>{for(let k=0;k<3;k++)for(let i=0;i<6;i++){const old=(i*3+k)%4===0;const m=B(old?'#c23b4e':['#8fd3ee','#f2b134','#fff'][(i+k)%3],.32,.26+(i%2)*.1,.4,2.85+i*.44,.21+k*.6,2.5+(i%3)*.1-.1,b);m.rotation.y=(i%3-1)*.25;}
+ for(let k=0;k<3;k++)for(let i=0;i<4;i++)B(['#8fd3ee','#f2b134','#8cc9c1'][k],.5,.3,.55,3+i*.65,.21+k*.6,2.5,a)},
+vital:(b,a)=>{for(const g of[b,a]){B('#4b6fb0',.3,.16,.24,22.55,.77,-5.05,g);B('#dff3fa',.2,.02,.14,22.55,.93,-5.05,g)}tube([[22.65,.85,-4.95],[22.85,.8,-4.8],[23,.8,-5],[22.9,.8,-5.15]],.025,'#2d2140',b);B('#2d2140',.32,.05,.16,22.95,.77,-5.1,b).rotation.y=.7;B('#fff',.2,.04,.06,22.5,.77,-4.8,b).rotation.y=.8;for(let i=0;i<4;i++)O('#8a5a2c',.07,.025,.06,22.47+i*.05,.945,-5.09+(i%2)*.08,b);
+ B('#2d2140',.26,.1,.18,22.95,.77,-5.12,a);B('#fff',.2,.04,.06,22.95,.77,-4.88,a);C('#5fa9a2',.2,.24,.2,22.75,.3,-5,a);C('#fff',.1,.04,.1,22.75,.54,-5,a)},
+dine:(b,a)=>{for(let i=0;i<9;i++)spill(b,13.85+(i*7%10)*.12,.772,5.2+(i*3%8)*.1,.1+(i%3)*.06,.08+(i%2)*.06,i%3?'#b06a2c':'#d99a3a');spill(b,14.75,.773,5.85,.36,.26,'#9a6a3a');O('#fff',.18,.1,.16,14.1,.77,5.9,b);C('#e2725b',.14,.15,.14,14.95,.77,5.3,b);C('#fff',.12,.2,.12,14.4,.77,5.6,a);O('#f29d7f',.14,.14,.14,14.4,.95,5.6,a);O('#ffe08a',.11,.11,.11,14.48,.92,5.65,a)},
+wc:(b,a)=>{for(let i=0;i<5;i++)O('#8a5a2c',.1,.05,.08,19.85+(i%3)*.17,.55,4.18+(i*2%5)*.11,b);for(let i=0;i<4;i++)O('#8a5a2c',.09,.09,.09,19.5+i*.25,.72,3.63,b);for(let i=0;i<4;i++)B('#fff',.2,.02,.14,20.75+(i%2)*.22,.01,4.1+i*.2,b).rotation.y=i;spill(b,20.7,.005,4.7,.4,.26,'#9fb9a0')},
+shelf:(b)=>{for(let k=0;k<3;k++)for(let i=0;i<3;i++){B('#8cc9c1',.55,.34,.55,9.9+i*.7,.21+k*.6,2.5,b);B('#fff',.36,.14,.02,9.9+i*.7,.3+k*.6,2.79,b)}}
+};
+pole(-1.1,-6.6,null,1);block(-1.1,-6.6,.4,.4);
+/* 動かない物を色ごとに1つにまとめて軽くする */
+const bake=(root,list)=>{root.updateMatrixWorld(true);const m=new Map(),inv=root.matrixWorld.clone().invert(),nm=new T.Matrix3(),v=new T.Vector3(),mx=new T.Matrix4();
+ for(const o of list)o.traverse(q=>{if(q.isMesh&&q.visible&&Object.values(mats).includes(q.material)){const k=q.material.uuid+(q.castShadow?1:0);if(!m.has(k))m.set(k,{mt:q.material,c:q.castShadow,l:[]});m.get(k).l.push(q)}});
+ for(const o of list)root.remove(o);
+ for(const{mt,c,l}of m.values()){let n=0,k=0;for(const q of l){n+=q.geometry.attributes.position.count;k+=q.geometry.index.count}const P=new Float32Array(n*3),N=new Float32Array(n*3),I=new Uint32Array(k);let a=0,b=0;
+  for(const q of l){const g=q.geometry,p=g.attributes.position,r=g.attributes.normal,i=g.index;mx.multiplyMatrices(inv,q.matrixWorld);nm.getNormalMatrix(mx);for(let j=0;j<p.count;j++){v.fromBufferAttribute(p,j).applyMatrix4(mx).toArray(P,(a+j)*3);v.fromBufferAttribute(r,j).applyMatrix3(nm).normalize().toArray(N,(a+j)*3)}for(let j=0;j<i.count;j++)I[b+j]=i.getX(j)+a;a+=p.count;b+=i.count}
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(P,3));g.setAttribute('normal',new T.BufferAttribute(N,3));g.setIndex(new T.BufferAttribute(I,1));const o=new T.Mesh(g,mt);o.castShadow=c;o.receiveShadow=true;root.add(o)}};
+bake(scene,scene.children.filter(o=>(o.isMesh||o.isGroup)));
+const HS={desk:[1.1,.8,1.4],hrail:[3.6,.5,.5],mop:[.9,1.4,.9],mwc:[1.7,1.2,1.7],iv:[2.3,.9,1.1],vital:[1,.8,.9],dine:[1.7,.8,1.3],wc:[1.8,1.2,1.5],cart:[1.6,1.8,1.3],table:[2,.9,1.1],rail:[.5,.9,1.7],call:[.8,.6,1],cord:[1.8,.6,2.2],bag:[1.1,1,1.6],chair:[2.6,1.4,1.1],stock:[2.9,1.8,1],shelf:[2.3,1.8,1],linen:[1.8,1.8,1],box:[2.3,1.6,1.2]};
+const hits=[];for(const s of S){s.B=new T.Group();s.A=new T.Group();scene.add(s.B,s.A);mk[s.id](s.B,s.A);for(const g of[s.B,s.A])bake(g,[...g.children]);s.B.position.x=s.A.position.x=s.ox||0;s.A.visible=false;const h=HS[s.id]||[1.2,1.2,1.1],m=new T.Mesh(UB,new T.MeshBasicMaterial({visible:false}));m.scale.set(...h);m.position.set(...s.p);m.userData.s=s;scene.add(m);hits.push(m)}
+block(-7.6,-1,2.5,.7,.15);block(27.3,5,.5,.5,.15);block(8.5,4.65,2.2,.9);block(-3.2,-1.3,.3,.3,.1);block(-11.4,-6,.5,.5,.1);
+/* 看護師 */
+const N=G(-1.5,.4),{legs,arms}=human(N,'#0b9a91','#087f78','#5a3524',1);B('#fff',.14,.18,.02,.1,.85,.2,N);
+const slim=(g,h)=>{bake(g,g.children.filter(o=>o.isMesh));for(const l of[...h.legs,...h.arms])bake(l,[...l.children]);return h};slim(N,{legs,arms});
+/* 菌と、運んでいる点滴 */
+const germ=(p,x,y,z,s=1)=>{const g=G(x,z,p);g.position.y=y;g.scale.setScalar(s);O('#8b4fc0',.24,.24,.24,0,-.12,0,g);for(let i=0;i<8;i++){const a=i*.785;O('#a873d6',.07,.07,.07,Math.cos(a)*.13,Math.sin(a)*.13-.035,0,g)}for(const q of[-1,1]){O('#fff',.08,.09,.04,q*.05,-.02,.11,g);O('#2d2140',.035,.045,.03,q*.05,.0,.13,g)}bake(g,[...g.children]);germs.push(g);return g},germs=[];
+const carry=G(0,0,N),cg2=G(0,0,N),pg=G(-2.4,-7.2);{B('#9fe0d9',.62,.04,.4,0,.86,.5,carry);B('#dff3fa',.24,.07,.32,-.08,.9,.5,carry);B('#8fd3ee',.2,.075,.16,-.08,.9,.44,carry);C('#fff',.05,.24,.05,.18,.82,.5,carry).rotation.x=1.5;bake(carry,[...carry.children]);
+ for(const a of[[-.25,1.05,.55],[.22,1.08,.5],[0,1.12,.4],[-.36,.75,.35],[.38,.8,.35],[.05,.95,.72]])germ(cg2,...a,1);for(const a of[[-.4,1.35,.3],[.35,1.4,.1],[0,1.5,.5],[.5,1.25,.8],[-.5,1.3,1],[.1,1.65,-.3]])germ(pg,...a,1.5)}carry.visible=cg2.visible=pg.visible=false;
+/* リハビリ：キャスター付きの点滴棒を押して歩く患者さんと、付き添う療法士 */
+const wk=G(4,-.95),wh=human(wk,'#b9cdea','#b9cdea','#cfc8c4');{const q=pole(.3,.52,wk,1);bake(q,[...q.children.filter(o=>o.isMesh)]);tube([[.42,1.46,.52],[.5,1.1,.5],[.36,.9,.42]],.012,'#8fd3ee',wk);slim(wk,wh);wh.arms[1].rotation.x=-1.15;wh.arms[0].rotation.x=-.35}
+const ptg=G(-.72,-.12,wk),ph2=human(ptg,'#5f8fd0','#40364f','#4b342c');slim(ptg,ph2);ph2.arms[1].rotation.set(-.9,0,.35);let wd=1;wk.rotation.y=Math.PI/2;
+/* 自分で動くスタッフ：[x,z,向き,止まる秒数,動作] */
+const acts=[];const actor=(c,pts,sp,board)=>{const g=G(pts[0][0],pts[0][1]),h=slim(g,human(g,...c));let bd;if(board){bd=B('#c98a55',.32,.04,.25,0,.86,.44,g)}g.rotation.y=pts[0][2];acts.push({g,h,pts,i:0,w:pts[0][3],sp,ph:0,bd})};
+actor(['#7fa8dd','#7fa8dd','#2f2a33',1],[[15.3,-3,0,3.5,'write'],[21,-3.1,0,.1,''],[21.4,-7.1,Math.PI,3.5,'look'],[14.6,-7.3,Math.PI,3.5,'reach'],[14.6,-3.2,0,.1,'']],1.7,1);
+actor(['#f29d7f','#fff7e6','#7a4a30',1],[[13.9,-5.6,-Math.PI/2,3.5,'reach'],[13.3,-2.6,0,.1,''],[13.2,.7,0,.1,''],[15.1,1.1,0,3,'look'],[13.2,.7,0,.1,''],[13.3,-2.6,0,.1,'']],1.6,0);
+actor(['#d8c4ea','#d8c4ea','#d9d2cc',0],[[26.4,-6.8,0,1.5,'look'],[26.4,-4.3,0,1.5,'look']],.55,0);
+const typ=[[18.7,-5.75,['#f7f3ea','#40364f','#2f2a33']],[17,-5.75,['#7fa8dd','#7fa8dd','#8a5a3a',1]]].map(([x,z,c])=>sit(x,z,0,...c));for(const h of typ){const g=h.legs[0].parent;slim(g,h)}
+/* ヒントの矢印・きらきら・行き先 */
+const arrow=new T.Group();{const c=new T.Mesh(new T.ConeGeometry(.32,.6,4),M('#d9432f'));c.rotation.x=Math.PI;arrow.add(c);arrow.visible=false;scene.add(arrow)}let hintT=0;
+const ring=new T.Mesh(new T.RingGeometry(.2,.3,28),new T.MeshBasicMaterial({color:'#d9432f',transparent:true}));ring.rotation.x=-Math.PI/2;ring.position.y=.03;ring.visible=false;scene.add(ring);
+const sp=[];for(let i=0;i<22;i++){const m=new T.Mesh(new T.OctahedronGeometry(.1),new T.MeshBasicMaterial({color:['#ffffff','#fff2a0','#5fe0d2'][i%3]}));m.visible=false;scene.add(m);sp.push({m,v:new T.Vector3(),t:0})}
+const spark=p=>calm||sp.forEach((q,i)=>{q.m.visible=true;q.t=1;q.m.position.set(...p);q.v.set(Math.cos(i*2.4)*(1+i%3*.5),2+i%4*.7,Math.sin(i*2.4)*(1+i%3*.5))});
+/* 状態 */
+let path=[],goal=null,mode='intro',yaw=0,yawT=0,zoom=1,cur=null,near=null,pop=null;const look=new T.Vector3(0,0,-1),eye=new T.Vector3(),keys={};let first=1;
+const apply=(s,anim)=>{if(s.good)return;s.B.visible=false;s.A.visible=true;if(anim){spark(s.p);if(!calm){pop={g:s.A,t:0}}}};
+const done=s=>st.r[s.id]&&st.r[s.id].ok;
+const hud=()=>{$('sgn').textContent=innerWidth<520?'きれい度':SG.n;const n=BAD.filter(done).length;$('cnt').textContent=`${n} / ${BAD.length}か所`;document.querySelector('#bar i').style.width=n/BAD.length*100+'%';
+ $('zones').innerHTML=(done(by('iv'))||!SG.z.includes('care')?'':'<button data-iv style="background:var(--coral);color:#fff">点滴を届けよう</button>')+(SG.z.length>1?SG.z:[]).map(z=>{const l=BAD.filter(s=>s.z===z),d=l.filter(done).length;return`<button data-z="${z}" class="${d===l.length?'ok':''}">${ZN[z]} ${d===l.length?'完了':`${d}/${l.length}`}</button>`}).join('')};
+const arrive=q=>typeof q==='function'?q():ask(q);
+const walk=(x,z,g)=>{path=route(N.position.x,N.position.z,x,z);goal=g||null;if(path.length){const e=path[path.length-1];ring.position.x=e[0];ring.position.z=e[1];ring.visible=true}else if(goal){const q=goal;goal=null;arrive(q)}};
+const view=m=>{mode=m;$('hud').hidden=m!=='play';$('foot').hidden=m!=='play';for(const i of['intro','sel','card','wipe','rep'])$(i).hidden=i!==m};
+/* 問題カード */
+const mix=a=>a.map(v=>[Math.random(),v]).sort((p,q)=>p[0]-q[0]).map(v=>v[1]);
+const E=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x)e.textContent=x;return e};
+function quiz(o,ok,first){const c=$('card');c.replaceChildren(...(o.tag?[E('span','tag',o.tag)]:[]),E('h2','',o.n),E('p','',o.see));let miss=0;const f=E('p','fb');f.hidden=true;const w=E('div','ops');
+ for(const[t,r,fx]of mix([[o.a],...o.ng])){const b=E('button','',t);b.onclick=()=>{if(fx)return trip(()=>quiz({...o,ng:o.ng.filter(g=>g[0]!==t)},m=>ok(m+miss+1)));if(!r)return ok(miss);if(!b.disabled){miss++;b.disabled=true;b.className='ng';f.hidden=false;f.textContent=r+' もう一度選んでみましょう。';f.scrollIntoView({block:'nearest'})}};w.append(b)}
+ c.append(w,f);if(first){const b=E('button','','もどる');b.style.marginTop='10px';b.onclick=()=>{cur=null;view('play')};c.append(b)}view('card');c.scrollTop=0;w.firstChild.focus({preventScroll:true})}
+function result(o,miss,next,label){const c=$('card'),y=E('div','why');y.append(E('b','','なぜ？'),E('p','',o.why));c.replaceChildren(E('span','tag',o.good?'良い状態':o.s),E('h2','',o.good?'整っています':o===HAB?'続けるしくみができました':'片付きました'),y,E('p','',o.do));const b=E('button','go',label);b.style.cssText='width:100%;margin-top:14px';b.onclick=next;c.append(b);view('card');c.scrollTop=0;b.focus({preventScroll:true})}
+function ask(s){goal=null;path=[];ring.visible=false;cur=s;hintT=0;N.rotation.y=Math.atan2(s.p[0]-N.position.x,s.p[2]-N.position.z);const back=()=>{cur=null;view('play');hud();if(BAD.every(done)&&!st.fin)SG.k==='free'&&!st.hab?habit():report()};
+ if(done(s))return result(s,0,back,'つぎをさがす');
+ const go=s.mission?f=>mission(s,f):f=>quiz(s,f,1);go(m=>{const fin=k=>{st.r[s.id]={ok:1,miss:k};apply(s,1);save();hud();result(s,k,back,'つぎをさがす')};
+  s.id==='table'?wipe(()=>quiz({n:'拭きおわりました',see:'手袋をつけたままです。このあと、となりのベッドへ向かいます。',a:'手袋を外して、手指衛生をする',ng:[['手袋のまま、となりのテーブルも拭く','手袋についた汚れを、となりの患者さんへ運んでしまいます。'],['手袋を手指消毒剤で消毒して使い続ける','手袋は消毒して使い回しません。外すときに手が汚れることもあるため、外したあとに手指衛生をします。']]},k=>fin(m+k))):fin(m)})}
+/* 点滴ミッション */
+const PT=[-1.2,-5.45],BED={p:[-2.2,1,-6.6]};
+const atDesk=()=>{const k=free(...by('iv').at);N.position.set(cx(k),0,cz(k));N.rotation.y=-1.7;cur=by('iv');carry.visible=cg2.visible=pg.visible=false};
+const tell=(tag,h,ps,label,next)=>{const c=$('card'),b=E('button','go',label);b.style.cssText='width:100%;margin-top:14px';b.onclick=next;c.replaceChildren(E('span','tag',tag),E('h2','',h),...ps.map(x=>E('p','',x)),b);view('card');c.scrollTop=0;b.focus({preventScroll:true})};
+const go2=f=>{cur=null;view('cut');walk(...PT,f);ring.visible=false};
+function trip(next){carry.visible=cg2.visible=true;toast('もしも、このまま届けたら…');go2(()=>{cur=BED;pg.visible=true;N.rotation.y=-2.4;tell('もしも','菌も一緒に届いてしまいました',['台の汚れが手とトレイにつき、点滴を通って患者さんまで運ばれました。見た目ではわかりません。','発熱や血流感染が起これば、点滴の入れ直し、検査、治療が増え、患者さんも職員も大変です。最初に台を拭くほうが、ずっと楽です。'],'準備台にもどってやり直す',()=>{atDesk();next()})})}
+function mission(s,fin){let i=0,miss=0;const nx=()=>{if(i===s.steps.length){carry.visible=false;return fin(miss)}const o=s.steps[i];quiz({...o,tag:`点滴を届けよう　${i+1} / ${s.steps.length}`},m=>{miss+=m;i++;
+  if(o.ok==='clean'){apply(s,1);view('cut');setTimeout(nx,calm?100:1100);cur=s}else if(o.ok==='carry'){carry.visible=true;toast('清潔なまま、患者さんのところへ');go2(()=>{cur=BED;N.rotation.y=-2.4;nx()})}else nx()},i===0)};nx()}
+function habit(){cur=null;quiz(HAB,m=>{st.hab={miss:m};save();result(HAB,m,report,'ふりかえりを見る')})}
+/* 拭き取りミニゲーム */
+const wc=$('wc'),wx=wc.getContext('2d'),CW=30,CH=14,K=30;let dirt,mark,rowAt,load,items,wEnd,pt,dir,demo=0,stroke=1,tip;
+const CAP=95,left=()=>dirt.reduce((a,b)=>a+b,0),say=t=>{if(tip!==t){tip=t;$('say').textContent=t}};
+let sum0;
+function wipe(end){wEnd=end;dirt=Float32Array.from({length:CW*CH},(_,i)=>{const x=i%CW,y=i/CW|0;return Math.min(1,.38+.3*Math.sin(x*.7+y)*Math.cos(y*.8)+(Math.hypot(x-8,y-6)<3.4||Math.hypot(x-21,y-9)<3?.5:0)+.12)});sum0=left();mark=new Int32Array(CW*CH);rowAt=new Float32Array(CW*CH);load=0;items=1;pt=null;stroke=1;$('w1').disabled=false;$('w2').disabled=$('w3').disabled=$('w4').disabled=true;say('まず、患者さんに声をかけて物をどかします。');view('wipe');$('wipe').scrollTop=0;draw()}
+function draw(){const g=wx;g.fillStyle='#e0a869';g.fillRect(0,0,900,420);g.strokeStyle='#cf9455';g.lineWidth=3;for(let y=35;y<420;y+=70){g.beginPath();g.moveTo(0,y);g.bezierCurveTo(300,y+14,600,y-14,900,y);g.stroke()}
+ for(let i=0;i<dirt.length;i++)if(dirt[i]>.03){g.fillStyle=`rgba(94,54,22,${Math.min(.72,dirt[i]*.7)})`;g.beginPath();g.arc((i%CW+.5)*K,((i/CW|0)+.5)*K,K*(.45+.4*dirt[i]),0,7);g.fill()}
+ if(items){g.fillStyle='#fff';g.beginPath();g.arc(250,150,52,0,7);g.fill();g.fillStyle='#9a6a3a';g.beginPath();g.arc(250,150,40,0,7);g.fill();g.fillStyle='#7fb7e6';g.fillRect(560,190,190,110);g.fillStyle='#fff';g.fillRect(610,225,90,40);g.beginPath();g.ellipse(410,300,52,34,.4,0,7);g.fill();g.fillStyle='#40364f';g.fillRect(90,280,64,110)}
+ if(pt){g.save();g.translate(pt[0],pt[1]);g.fillStyle='#fff';g.fillRect(-72,-72,144,144);g.fillStyle=`rgba(94,54,22,${Math.min(.75,load/CAP*.7)})`;g.fillRect(-72,-72,144,144);g.strokeStyle='#087f78';g.lineWidth=6;g.strokeRect(-69,-69,138,138);g.restore()}
+ const p=Math.max(0,Math.round((1-left()/sum0)*100));if(!items){g.font='900 32px "Zen Maru Gothic",sans-serif';g.lineWidth=8;g.strokeStyle='#fffdf8';g.fillStyle='#2d2140';g.strokeText(`きれい ${p}%`,18,42);g.fillText(`きれい ${p}%`,18,42);$('w4').disabled=p<95}return p}
+function rub(x,y){if(items)return;const dx=pt?x-pt[0]:0,dy=pt?y-pt[1]:0,n=Math.max(1,Math.ceil(Math.hypot(dx,dy)/20));if(Math.abs(dx)>5)dir=Math.sign(dx);let back=0,full=load>=CAP;
+ for(let k=1;k<=n;k++){const px=pt?pt[0]+dx*k/n:x,py=pt?pt[1]+dy*k/n:y;for(let i=0;i<dirt.length;i++){const a=(i%CW+.5)*K,b=((i/CW|0)+.5)*K;if(Math.abs(a-px)>72||Math.abs(b-py)>72)continue;
+  if(load>=CAP){dirt[i]=Math.max(dirt[i],.3);full=1;continue}
+  if(mark[i]&&Math.abs(mark[i])===stroke&&dir&&Math.sign(mark[i])!==dir&&Math.abs(rowAt[i]-py)<50){dirt[i]=Math.min(1,dirt[i]+.25);mark[i]=dir*stroke;back=1;continue}
+  load+=dirt[i];dirt[i]=0;mark[i]=(dir||1)*stroke;rowAt[i]=py}}
+ pt=[x,y];const p=draw();if(full)say('クロスの面が汚れでいっぱいです。汚れを広げないよう、きれいな面に替えましょう。');else if(back)say('往復すると、取った汚れが戻ります。一方向に、少しずつずらして拭きましょう。');else if(p>=95)say('すみずみまで拭けました。このまま自然に乾かします。');else if(tip.startsWith('物を'))say('その調子。端から一方向に、少し重ねながら進みます。')}
+const wp=e=>{const r=wc.getBoundingClientRect();return[(e.clientX-r.left)/r.width*900,(e.clientY-r.top)/r.height*420]};
+const newS=()=>{stroke++;dir=0;pt=null};
+wc.onpointerdown=e=>{if(demo)return;if(items)return say('先に「物をどかす」を押しましょう。物の下にも汚れがあります。');wc.setPointerCapture(e.pointerId);newS();rub(...wp(e))};
+wc.onpointermove=e=>{if(pt&&!demo&&e.buttons)rub(...wp(e))};wc.onpointerup=wc.onpointercancel=()=>{if(!demo&&pt){newS();draw()}};
+$('w1').onclick=()=>{items=0;$('w1').disabled=true;$('w2').disabled=$('w3').disabled=false;say('物をどかしました。指でなぞって拭きましょう。');draw()};
+const flip=()=>{load=0;newS();say('きれいな面に替えました。続きを拭きましょう。');draw()};$('w2').onclick=flip;
+$('w3').onclick=()=>{if(demo)return;const rows=[70,165,260,350];demo=1;$('w2').disabled=$('w3').disabled=true;let r=0,x=60;load=0;newS();const id=setInterval(()=>{if(mode!=='wipe'){clearInterval(id);demo=0;return}const d=r%2?-1:1;rub(d>0?x:900-x,rows[r]);if(load>CAP*.8){load=0;stroke++}say('お手本：端からS字に、一方向へ。汚れたら面を替えます。');x+=26;if(x>860){x=60;r++;stroke++;dir=0;if(r===rows.length){clearInterval(id);demo=0;newS();$('w2').disabled=$('w3').disabled=false;draw()}}},calm?5:28)};
+$('w4').onclick=()=>wEnd();
+/* ふりかえり */
+function report(){st.fin=1;cur=null;const f=BAD.filter(done),one=f.filter(s=>!st.r[s.id].miss).length,all=f.length===BAD.length,ix=STG.indexOf(SG),nxt=STG[ix+1],g=['整理','整頓','清掃','清潔'].filter(k=>BAD.some(s=>s.s===k));if(all){const o=st.cl[SG.k];if(!o||one>=o[0]||o[1]!==BAD.length)st.cl[SG.k]=[one,BAD.length];try{localStorage.setItem('kankyo5s',JSON.stringify(st.cl))}catch(e){}}save();
+ const row=(s,r)=>{const m=!r||r.miss;return`<article class="${m?'m':'o'}"><small>${!r?'見つけられなかった場所':r.miss?'もう一度確認したい場所':'1回で正解'}</small><h4>${s.n}（${s.s}）</h4><p>${m?`<b>対応：</b>${s.a}<br>`:''}<b>理由：</b>${s.why}</p></article>`};
+ const L=[...BAD.map(s=>[s,st.r[s.id]]),[HAB,st.hab]].filter(([s,r])=>s!==HAB||r).sort((a,b)=>(a[1]?a[1].miss?1:2:0)-(b[1]?b[1].miss?1:2:0));
+ $('rep').innerHTML=`<h2>${all?(SG.k==='free'?'病棟がきれいになりました':SG.n+' クリア'):SG.n+'のふりかえり'}</h2><div id="nums"><div><b>${f.length}/${BAD.length}</b>片付けた場所</div><div><b>${one}</b>1回で正解</div><div><b>${BAD.length-f.length}</b>残っている場所</div></div>
+ <h3>5Sごとの片付き具合</h3><div id="s5">${g.map(k=>{const l=BAD.filter(s=>s.s===k),d=l.filter(done).length;return`<div>${k}<span><i style="width:${d/l.length*100}%"></i></span>${d}/${l.length}</div>`}).join('')}</div>
+ <h3>場所ごとの理由</h3><div id="list">${L.map(a=>row(...a)).join('')}</div>
+ <h3>明日からの一歩</h3><p>自分の病棟で「物が多くて拭けない場所」を1つ選び、まず物を減らすところから始めてみましょう。</p>
+ <div class="row" style="margin-top:18px">${f.length<BAD.length?'<button class="go" id="more">続きを片付ける</button>':''}${all&&nxt?`<button class="go" id="nxt">つぎは「${nxt.n}」</button>`:''}<button id="again" style="background:var(--card)">もう一度遊ぶ</button><button id="back" style="background:var(--card)">編をえらぶ</button></div>`;
+ $('back').onclick=pick;if($('nxt'))$('nxt').onclick=()=>begin(nxt.k);{const w=$('rep').querySelector('.row').cloneNode(true);w.style.marginTop='14px';[...w.children].forEach((b,i)=>{b.removeAttribute('id');b.onclick=()=>$('rep').querySelector('.row:last-of-type').children[i].click()});$('nums').after(w)}
+ view('rep');$('rep').scrollTop=0;if($('more'))$('more').onclick=()=>{st.fin=0;save();view('play');hud()};$('again').onclick=()=>begin(SG.k)}
+/* 操作 */
+$('zones').onclick=e=>{const b=e.target.closest('button');if(b)b.dataset.z?walk(...ZP[b.dataset.z]):walk(...by('iv').at,by('iv'))};
+$('near').onclick=()=>near&&ask(near);$('turn').onclick=()=>yawT+=Math.PI/4;
+$('end').onclick=()=>SG.k==='free'&&BAD.every(done)&&!st.hab?habit():report();
+$('hint').onclick=()=>{const l=BAD.filter(s=>!done(s)).sort((a,b)=>Math.hypot(a.at[0]-N.position.x,a.at[1]-N.position.z)-Math.hypot(b.at[0]-N.position.x,b.at[1]-N.position.z));if(!l.length)return toast('すべて片付いています');arrow.position.set(l[0].p[0],2.6,l[0].p[2]);arrow.visible=true;hintT=6;toast(`${ZN[l[0].z]}に、気になる場所があります`)};
+$('start').onclick=()=>pick();
+/* ステージを始める：対象でない部屋は片付いた状態で見せる */
+const dress=()=>{for(const s of ALL){const c=!inS(s)||done(s);s.B.visible=!c;s.A.visible=!!c}};
+const begin=k=>{setS(k);Object.assign(st,{on:1,r:{},hab:null,fin:0,k});dress();const q=k==='free'?[-1.5,.4]:ZP[SG.z[0]],f=free(...q);N.position.set(cx(f),0,cz(f));N.rotation.y=0;path=[];goal=null;yawT=0;carry.visible=cg2.visible=pg.visible=false;cur=null;save();view('play');hud();first=1;cv.focus({preventScroll:true});toast(SG.n+'：'+(BAD.length)+'か所を片付けよう')};
+/* ステージ選択の写真は、実際の3Dの部屋を写して作る */
+const SH={st:[18,-5.2,12.5],care:[6.2,-5.2,13.5],store:[5.4,4.6,14],dirty:[24,4.7,12],room:[-6,-5.6,13],hall:[-3.4,0,11],day:[15.6,4.8,11],free:[8.5,1,47]};let pics=null;
+const shoot=()=>{pics={};const w=480,h=260,pr=ren.getPixelRatio();setS('free');for(const s of ALL){s.B.visible=true;s.A.visible=false}ren.setPixelRatio(1);ren.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();for(const g of STG){const[x,z,d]=SH[g.k];cam.position.set(x,Math.sin(.86)*d,z+Math.cos(.86)*d);cam.lookAt(x,.3,z);ren.render(scene,cam);pics[g.k]=cv.toDataURL('image/jpeg',.82)}ren.setPixelRatio(pr);size();setS(st.k)};
+function pick(){if(!pics)shoot();st.on=0;st.fin=0;save();const n=STG.slice(0,7).filter(g=>st.cl[g.k]).length;$('sel').innerHTML=`<h2>どこを片付けますか？</h2><p>${n===7?'全部の編をクリアしました。仕上げに、病棟まるごとのフリーステージへ。':'場所ごとに短く学べます。最後は、病棟まるごとのフリーステージで仕上げましょう。'}</p><div id="cards">${STG.map(g=>{const l=ALL.filter(s=>g.z.includes(s.z)).length,c=st.cl[g.k];return`<button data-k="${g.k}" class="${g.k==='free'?'big':''}"><img src="${pics[g.k]}" alt=""><b>${g.n}</b><span>${g.k==='free'?`病棟全体・${l}か所`:`${l}か所`}${g.k==='care'?'・点滴を届けよう':''}</span>${c?`<i>クリア　1回で正解 ${c[0]}/${c[1]}</i>`:''}</button>`}).join('')}</div>`;view('sel');$('sel').scrollTop=0}
+$('sel').onclick=e=>{const b=e.target.closest('button');if(b)begin(b.dataset.k)};
+const pts=new Map();let mv=0,pin=0;const ray=new T.Raycaster(),v2=new T.Vector2();
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);if(pts.size===1)mv=0;pin=0};
+cv.onpointermove=e=>{const p=pts.get(e.pointerId);if(!p)return;if(pts.size===1){mv+=Math.hypot(e.clientX-p[0],e.clientY-p[1]);if(mv>9)yaw=yawT=yawT-(e.clientX-p[0])*.006}pts.set(e.pointerId,[e.clientX,e.clientY]);if(pts.size===2){mv=99;const[a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pin)zoom=Math.min(1.7,Math.max(.6,zoom*pin/d));pin=d}};
+cv.onpointercancel=e=>pts.delete(e.pointerId);
+cv.onpointerup=e=>{pts.delete(e.pointerId);if(mv>9||mode!=='play')return;const r=cv.getBoundingClientRect();v2.set((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2);ray.setFromCamera(v2,cam);const h=ray.intersectObjects([...hits.filter(m=>inS(m.userData.s)),...floor])[0];if(!h)return;const s=h.object.userData.s;if(s)walk(...s.at,s);else walk(h.point.x,h.point.z)};
+cv.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.min(1.7,Math.max(.6,zoom*Math.exp(e.deltaY*.001)))},{passive:false});
+addEventListener('keydown',e=>{if(mode!=='play'||document.activeElement!==cv&&document.activeElement!==document.body)return;if(e.key.startsWith('Arrow')){keys[e.key]=1;e.preventDefault()}else if(e.key==='Enter'&&near)ask(near)});
+addEventListener('keyup',e=>delete keys[e.key]);addEventListener('blur',()=>{for(const k in keys)delete keys[k]});
+const size=()=>{ren.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()};addEventListener('resize',size);size();
+/* 毎フレーム */
+let t0=0,ph=0,tm=0;const v=new T.Vector3();
+function step(dt){let go=0;if(mode==='play'||mode==='cut'){let kx=(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0),kz=(keys.ArrowDown?1:0)-(keys.ArrowUp?1:0),sp=(mode==='cut'?3.6:4.6)*dt;
+  if((kx||kz)&&mode==='play'){path=[];goal=null;ring.visible=false;const l=Math.hypot(kx,kz),x=(kx*Math.cos(yaw)+kz*Math.sin(yaw))/l,z=(kz*Math.cos(yaw)-kx*Math.sin(yaw))/l,ok=(a,b)=>{const k=cell(a,b);return k>=0&&!blk[k]};
+   if(ok(N.position.x+x*sp,N.position.z))N.position.x+=x*sp;if(ok(N.position.x,N.position.z+z*sp))N.position.z+=z*sp;N.rotation.y=Math.atan2(x,z);go=1}
+  while(path.length&&sp>0){const[a,b]=path[0],x=a-N.position.x,z=b-N.position.z,d=Math.hypot(x,z);go=1;if(d>.01){const w=Math.atan2(x,z);let q=w-N.rotation.y;q=Math.atan2(Math.sin(q),Math.cos(q));N.rotation.y+=q*Math.min(1,dt*14)}if(d<=sp){N.position.x=a;N.position.z=b;sp-=d;path.shift();if(!path.length){ring.visible=false;if(goal){const q=goal;goal=null;arrive(q)}}}else{N.position.x+=x/d*sp;N.position.z+=z/d*sp;sp=0}}
+  let q=1.9;const pr=near;near=null;for(const s of S){if(mode==='cut'||done(s)||!inS(s))continue;const d=Math.hypot(s.at[0]-N.position.x,s.at[1]-N.position.z);if(d<q){q=d;near=s}}if(near!==pr||$('near').hidden===!!near){$('near').hidden=!near;if(near)$('near').textContent=near.n+'を調べる'}}
+ ph+=dt*11;const w=go?Math.sin(ph)*.6:0;legs[0].rotation.x=w;legs[1].rotation.x=-w;if(carry.visible)arms[0].rotation.x=arms[1].rotation.x=-1.1;else{arms[0].rotation.x=-w;arms[1].rotation.x=w}N.position.y=go?Math.abs(Math.sin(ph))*.05:0;
+ if(!calm){tm+=dt;wk.position.x+=wd*.5*dt;if(wk.position.x>27)wd=-1;else if(wk.position.x<0)wd=1;wk.rotation.y+=(wd*Math.PI/2-wk.rotation.y)*Math.min(1,dt*3);const w=Math.sin(tm*4.5)*.3;[wh,ph2].forEach(h=>{h.legs[0].rotation.x=w;h.legs[1].rotation.x=-w});ph2.arms[0].rotation.x=w;
+  typ.forEach((h,i)=>h.arms.forEach((a,k)=>a.rotation.x=-1.05+Math.sin(tm*11+i*2+k*3)*.09*(Math.sin(tm*.9+i*2)>-.4)));
+  for(const a of acts){const[x,z,ry,,m]=a.pts[a.i],dx=x-a.g.position.x,dz=z-a.g.position.z,d=Math.hypot(dx,dz);let to=ry,mv=0;if(d>.04){mv=1;to=Math.atan2(dx,dz);const s=Math.min(d,a.sp*dt);a.g.position.x+=dx/d*s;a.g.position.z+=dz/d*s}else if((a.w-=dt)<=0){a.i=(a.i+1)%a.pts.length;a.w=a.pts[a.i][3]}
+   const q=to-a.g.rotation.y;a.g.rotation.y+=Math.atan2(Math.sin(q),Math.cos(q))*Math.min(1,dt*7);a.ph+=dt*a.sp*4.5;const w=mv?Math.sin(a.ph)*.5:0,[l,r]=a.h.arms;a.h.legs[0].rotation.x=w;a.h.legs[1].rotation.x=-w;
+   if(a.bd){l.rotation.x=-1.1;r.rotation.x=-1.1+(m==='write'&&!mv?Math.sin(tm*14)*.12:0)}else{l.rotation.x=-w;r.rotation.x=w}if(!mv&&m==='reach')(a.bd?r:l).rotation.x=-1.7+Math.sin(tm*3)*.5,a.bd||(r.rotation.x=-1.4+Math.cos(tm*3)*.4)}
+  if(cg2.visible||pg.visible)germs.forEach((g,i)=>g.rotation.z=Math.sin(tm*5+i*1.7)*.35)}
+ if(hintT>0){hintT-=dt;arrow.position.y=2.5+(calm?0:Math.sin(ph*.5)*.2);arrow.rotation.y+=dt*2;if(hintT<=0)arrow.visible=false}else arrow.visible=false;
+ for(const p of sp)if(p.t>0){p.t-=dt;p.v.y-=6*dt;p.m.position.addScaledVector(p.v,dt);p.m.rotation.y+=dt*6;p.m.scale.setScalar(Math.max(.01,p.t));if(p.t<=0)p.m.visible=false}
+ if(pop){pop.t+=dt*2.4;const k=Math.min(1,pop.t),y=Math.sin(k*Math.PI)*.22;pop.g.position.y=y;if(k===1){pop.g.position.y=0;pop=null}}
+ const nar=cam.aspect<.8,foc=(mode==='card'||mode==='wipe'||mode==='cut')&&cur;let d,pit;
+ if(mode==='intro'){v.set(8.5+(nar?-Math.cos(ph*.012)*14:0),0,nar?5:9.5);d=nar?38:48;pit=.9}else if(foc){v.set(cur.p[0],.3,cur.p[2]);d=nar?11:10;pit=.8;const o=nar?2.6:2.4;v.x+=Math.sin(yaw)*o;v.z+=Math.cos(yaw)*o}else{v.set(N.position.x,.6,N.position.z);d=(nar?17:14.5)*zoom;pit=.88}
+ const f=first||calm?1:1-Math.exp(-dt*5);first=0;yaw+=(yawT-yaw)*f;look.lerp(v,f);eye.x+=(d-eye.x)*f;eye.y+=(pit-eye.y)*f;
+ cam.position.set(look.x+Math.sin(yaw)*Math.cos(eye.y)*eye.x,look.y+Math.sin(eye.y)*eye.x,look.z+Math.cos(yaw)*Math.cos(eye.y)*eye.x);cam.lookAt(look)}
+const loop=t=>{requestAnimationFrame(loop);const dt=Math.min(.05,(t-t0)/1000||0);t0=t;if(window.__stop||mode==='rep'||mode==='wipe'||mode==='sel')return;step(dt);ren.render(scene,cam)};
+window.__g={mode:()=>mode,ren,cam,scene,S,ask,step,walk,N,st:()=>st,draw:()=>ren.render(scene,cam),route,view,free,cx,cz};
+const boot=d=>{if(d&&d.r)st=Object.assign(st,d);st.cl=st.cl||{};setS(st.k);dress();$('start').disabled=false;$('start').textContent='ステージをえらぶ';if(st.fin)report();else if(st.on){const f=free(...ZP[SG.z[0]]);if(SG.k!=='free')N.position.set(cx(f),0,cz(f));view('play');hud()}};
+const run=()=>{floors();requestAnimationFrame(loop);window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data??{})};
+Promise.race([document.fonts?.load?.('900 66px "Zen Maru Gothic"','病室廊下処置汚物理品庫デイルームトイレスタッフ')??0,new Promise(r=>setTimeout(r,2000))]).then(run,run);
+}}
+</script>
+</body></html>
